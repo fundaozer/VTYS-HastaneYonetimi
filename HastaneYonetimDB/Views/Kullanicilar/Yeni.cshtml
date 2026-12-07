@@ -1,0 +1,62 @@
+@{
+    ViewData["Title"] = "Yeni Kullanıcı";
+    var personeller = (List<SelectListItem>)ViewBag.Personeller;
+    var roller = (List<Rol>)ViewBag.Roller;
+    dynamic? form = ViewBag.Form;
+    int seciliPersonel = form?.personelId ?? 0;
+    int seciliRol = form?.rolId ?? 0;
+    foreach (var p in personeller) { p.Selected = p.Value == seciliPersonel.ToString(); }
+}
+@using Microsoft.AspNetCore.Mvc.Rendering
+
+<div class="card shadow-sm border-0" style="max-width: 720px">
+    <div class="card-body p-4">
+        <form asp-action="Yeni" method="post">
+            <div asp-validation-summary="ModelOnly" class="alert alert-danger small"></div>
+            <div class="row g-3">
+                <div class="col-md-6">
+                    <label class="form-label">Personel</label>
+                    <select name="personelId" asp-items="personeller" class="form-select" required>
+                        <option value="">Personel seçin...</option>
+                    </select>
+                    <div class="form-text">Yalnız hesabı olmayan aktif personel listelenir.</div>
+                </div>
+                <div class="col-md-6">
+                    <label class="form-label">Rol</label>
+                    <select name="rolId" class="form-select" required>
+                        <option value="">Rol seçin...</option>
+                        @foreach (var r in roller)
+                        {
+                            <option value="@r.RolID" selected="@(r.RolID == seciliRol)">@r.RolAdi</option>
+                        }
+                    </select>
+                    <div class="form-text">Admin tüm sayfalara erişir. Doktor girişi Doktor rolüyle, Sekreter ve Personel girişi Personel türüyle yapılır.</div>
+                </div>
+                <div class="col-md-6">
+                    <label class="form-label">Kullanıcı adı</label>
+                    <input name="kullaniciAdi" value="@(form?.kullaniciAdi)" class="form-control" required minlength="3" autocomplete="off" />
+                </div>
+                <div class="col-md-6"></div>
+                <div class="col-md-6">
+                    <label class="form-label">Şifre</label>
+                    <input type="password" name="sifre" class="form-control" required autocomplete="new-password" />
+                    <div class="form-text">En az 8 karakter, en az bir harf ve bir rakam. Veritabanına özet (hash) olarak yazılır.</div>
+                </div>
+                <div class="col-md-6">
+                    <label class="form-label">Şifre (tekrar)</label>
+                    <input type="password" name="sifreTekrar" class="form-control" required autocomplete="new-password" />
+                </div>
+                <div class="col-12">
+                    <div class="form-check">
+                        <input class="form-check-input" type="checkbox" name="sablonUygula" value="true" id="sablon" checked />
+                        <label class="form-check-label" for="sablon">Rolüne uygun başlangıç yetkilerini ver (sonra değiştirilebilir)</label>
+                    </div>
+                </div>
+            </div>
+            <div class="mt-4 d-flex gap-2">
+                <button class="btn btn-primary px-4">Oluştur</button>
+                <a asp-action="Index" class="btn btn-outline-secondary">Vazgeç</a>
+            </div>
+        </form>
+    </div>
+</div>

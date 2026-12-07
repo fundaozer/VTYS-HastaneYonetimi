@@ -1,0 +1,5 @@
+@model string
+@{
+    var (yazi, renk) = HastaneYonetimDB.Data.Gorunum.Durum(Model);
+}
+<span class="badge rounded-pill text-bg-@renk">@yazi</span>

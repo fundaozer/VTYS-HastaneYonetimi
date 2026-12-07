@@ -1,0 +1,11 @@
+<div class="card shadow-sm border-0 mx-auto" style="max-width: 520px">
+    <div class="card-body p-4 text-center">
+        <div class="fs-1">🔒</div>
+        <h2 class="h5 fw-bold">Bu işlem için yetkiniz yok</h2>
+        <p class="text-muted mb-4">
+            @if (ViewBag.Tablo != null) { <span><b>@ViewBag.Tablo</b> için <b>@ViewBag.Islem</b> yetkiniz tanımlı değil.</span> }
+            Yetki için sistem yöneticisine başvurun.
+        </p>
+        <a asp-controller="Home" asp-action="Index" class="btn btn-primary">Ana sayfaya dön</a>
+    </div>
+</div>

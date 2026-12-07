@@ -1,0 +1,41 @@
+@model Yatis
+@{
+    ViewData["Title"] = "Hasta Yatır";
+}
+
+<div class="card shadow-sm border-0" style="max-width: 720px">
+    <div class="card-body p-4">
+        <form asp-action="Yeni" method="post">
+            <div asp-validation-summary="ModelOnly" class="alert alert-danger small"></div>
+            <div class="row g-3">
+                <div class="col-md-6">
+                    <label class="form-label">Hasta</label>
+                    <select asp-for="HastaID" asp-items="ViewBag.Hastalar" class="form-select" required>
+                        <option value="0">Hasta seçin...</option>
+                    </select>
+                    <div class="form-text">Şu an yatmakta olan hastalar listede yok.</div>
+                </div>
+                <div class="col-md-6">
+                    <label class="form-label">Sorumlu doktor</label>
+                    <select asp-for="DoktorID" asp-items="ViewBag.Doktorlar" class="form-select" required>
+                        <option value="0">Doktor seçin...</option>
+                    </select>
+                </div>
+                <div class="col-md-8">
+                    <label class="form-label">Oda</label>
+                    <select asp-for="OdaID" asp-items="ViewBag.Odalar" class="form-select" required>
+                        <option value="0">Boş yeri olan oda seçin...</option>
+                    </select>
+                </div>
+                <div class="col-md-4">
+                    <label class="form-label">Yatış tarihi</label>
+                    <input asp-for="YatisTarihi" type="date" class="form-control" />
+                </div>
+            </div>
+            <div class="mt-4 d-flex gap-2">
+                <button class="btn btn-primary px-4">Yatır</button>
+                <a asp-action="Index" class="btn btn-outline-secondary">Vazgeç</a>
+            </div>
+        </form>
+    </div>
+</div>

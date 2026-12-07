@@ -1,0 +1,111 @@
+@model Hasta
+@{
+    ViewData["Title"] = "Hasta Detayı";
+    var randevular = Veri.Randevular.Where(r => r.HastaID == Model.HastaID)
+        .OrderByDescending(r => r.RandevuTarihi).ThenByDescending(r => r.RandevuSaati).ToList();
+    var faturalar = Veri.Faturalar.Where(f => f.HastaID == Model.HastaID).ToList();
+    var yatis = Veri.Yatislar.FirstOrDefault(y => y.HastaID == Model.HastaID && y.TaburcuTarihi == null);
+}
+
+
+<div class="row g-3">
+    <div class="col-lg-4">
+        <div class="card shadow-sm border-0">
+            <div class="card-body text-center pt-4">
+                <span class="avatar avatar-lg mb-2 @(Model.Cinsiyet == "K" ? "avatar-k" : "")">@Model.Ad[0]@Model.Soyad[0]</span>
+                <h2 class="h5 mb-0">@Model.AdSoyad</h2>
+                <div class="text-muted small mb-2">@Model.Yas yaşında · @(Model.Cinsiyet == "K" ? "Kadın" : "Erkek")</div>
+                @if (!Model.AktifMi)
+                {
+                    <span class="badge text-bg-secondary">Pasif kayıt</span>
+                }
+                @if (yatis != null)
+                {
+                    <span class="badge text-bg-warning">Yatışta · Oda @Veri.Odalar.First(o => o.OdaID == yatis.OdaID).OdaNo</span>
+                }
+            </div>
+            <ul class="list-group list-group-flush small">
+                <li class="list-group-item d-flex justify-content-between"><span class="text-muted">TC Kimlik No</span><span class="font-monospace">@Model.TCNo</span></li>
+                <li class="list-group-item d-flex justify-content-between"><span class="text-muted">Doğum tarihi</span><span>@Model.DogumTarihi.ToString("dd.MM.yyyy")</span></li>
+                <li class="list-group-item d-flex justify-content-between"><span class="text-muted">Kan grubu</span><span>@(Model.KanGrubu ?? "-")</span></li>
+                <li class="list-group-item d-flex justify-content-between"><span class="text-muted">Telefon</span><span>@(Model.Telefon ?? "-")</span></li>
+                <li class="list-group-item d-flex justify-content-between"><span class="text-muted">Acil durum</span><span>@(Model.AcilDurumTelefon ?? "-")</span></li>
+                <li class="list-group-item d-flex justify-content-between"><span class="text-muted">E-posta</span><span>@(Model.Eposta ?? "-")</span></li>
+                <li class="list-group-item d-flex justify-content-between"><span class="text-muted">Güvence</span><span>@(Model.SosyalGuvence ?? "-")</span></li>
+            </ul>
+            <div class="card-body">
+                @if (Yetki.Var(Tablolar.Randevu, Islem.Ekleme))
+                {
+                    <a asp-controller="Randevular" asp-action="Yeni" asp-route-hastaId="@Model.HastaID" class="btn btn-primary w-100 mb-2">+ Randevu oluştur</a>
+                }
+                <div class="d-flex gap-2 mb-2">
+                    @if (yatis == null && Model.AktifMi && Yetki.Var(Tablolar.Yatis, Islem.Ekleme))
+                    {
+                        <a asp-controller="Yatislar" asp-action="Yeni" asp-route-hastaId="@Model.HastaID" class="btn btn-outline-primary flex-fill">🛏️ Yatır</a>
+                    }
+                    @if (Yetki.Var(Tablolar.Fatura, Islem.Ekleme))
+                    {
+                        <a asp-controller="Faturalar" asp-action="Yeni" asp-route-hastaId="@Model.HastaID" class="btn btn-outline-primary flex-fill">🧾 Fatura kes</a>
+                    }
+                </div>
+                <div class="d-flex gap-2">
+                    @if (Yetki.Var(Tablolar.Hasta, Islem.Guncelleme))
+                    {
+                        <a asp-action="Duzenle" asp-route-id="@Model.HastaID" class="btn btn-outline-primary flex-fill">✏️ Düzenle</a>
+                    }
+                    @if (Yetki.Var(Tablolar.Hasta, Islem.Silme))
+                    {
+                        <form asp-action="AktifDegistir" asp-route-id="@Model.HastaID" method="post" class="flex-fill"
+                              onsubmit="return confirm('@(Model.AktifMi ? "Hasta pasife alınsın mı? Kayıtları silinmez." : "Hasta yeniden aktif edilsin mi?")')">
+                            <button class="btn w-100 @(Model.AktifMi ? "btn-outline-danger" : "btn-outline-success")">@(Model.AktifMi ? "Pasife al" : "Aktif et")</button>
+                        </form>
+                    }
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-lg-8">
+        <div class="card shadow-sm border-0 mb-3">
+            <div class="card-header bg-white fw-semibold">Randevu geçmişi</div>
+            <div class="card-body p-0">
+                <table class="table mb-0 align-middle">
+                    <thead class="table-light"><tr><th>Tarih</th><th>Doktor</th><th>Tür</th><th>Durum</th></tr></thead>
+                    <tbody>
+                        @foreach (var r in randevular)
+                        {
+                            <tr>
+                                <td>@r.RandevuTarihi.ToString("dd.MM.yyyy") <span class="text-muted">@r.RandevuSaati.ToString("HH:mm")</span></td>
+                                <td>@Veri.DoktorBul(r.DoktorID)?.TamAd</td>
+                                <td>@r.RandevuTuru</td>
+                                <td><partial name="_Durum" model="r.Durum" /></td>
+                            </tr>
+                        }
+                        @if (randevular.Count == 0) { <tr><td colspan="4" class="text-center text-muted py-3">Randevu yok</td></tr> }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        <div class="card shadow-sm border-0">
+            <div class="card-header bg-white fw-semibold">Faturalar</div>
+            <div class="card-body p-0">
+                <table class="table mb-0 align-middle">
+                    <thead class="table-light"><tr><th>No</th><th>Tarih</th><th class="text-end">Hasta payı</th><th>Durum</th></tr></thead>
+                    <tbody>
+                        @foreach (var f in faturalar)
+                        {
+                            <tr>
+                                <td class="font-monospace small">@f.FaturaNo</td>
+                                <td>@f.FaturaTarihi.ToString("dd.MM.yyyy")</td>
+                                <td class="text-end">@Gorunum.Para(f.HastaPayi)</td>
+                                <td><partial name="_Durum" model="f.Durum" /></td>
+                            </tr>
+                        }
+                        @if (faturalar.Count == 0) { <tr><td colspan="4" class="text-center text-muted py-3">Fatura yok</td></tr> }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>

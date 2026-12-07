@@ -1,0 +1,35 @@
+@model List<Ilac>
+@{
+    ViewData["Title"] = "İlaçlar";
+    ViewData["AramaIpucu"] = "İlaç adı, etken madde veya kullanım amacı...";
+}
+
+<partial name="_Arama" model="(string?)ViewBag.Ara" />
+
+<div class="card shadow-sm border-0">
+    <div class="card-body p-0">
+        <table class="table table-hover align-middle mb-0">
+            <thead class="table-light">
+                <tr><th>İlaç</th><th>Etken madde</th><th>Form</th><th>Kullanım amacı</th><th>Reçete türü</th><th>Durum</th></tr>
+            </thead>
+            <tbody>
+                @if (Model.Count == 0)
+                {
+                    <tr><td colspan="6" class="text-center text-muted py-4">Kayıt bulunamadı</td></tr>
+                }
+                @foreach (var i in Model)
+                {
+                    <tr class="@(i.AktifMi ? "" : "text-muted")" title="@(string.IsNullOrEmpty(i.YanEtkiler) ? "" : "Yan etkiler: " + i.YanEtkiler)">
+                        <td class="fw-semibold">💊 @i.IlacAdi</td>
+                        <td>@i.EtkenMadde</td>
+                        <td>@i.Form</td>
+                        <td class="small">@i.KullanimAmaci</td>
+                        <td>@if (!string.IsNullOrEmpty(i.ReceteTuru)) { <span class="badge text-bg-light border">@i.ReceteTuru</span> }</td>
+                        <td>@if (i.AktifMi) { <span class="badge text-bg-success">Aktif</span> } else { <span class="badge text-bg-secondary">Pasif</span> }</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+    <div class="card-footer bg-white small text-muted">@Model.Count ilaç · yan etkileri görmek için satırın üzerine gelin</div>
+</div>

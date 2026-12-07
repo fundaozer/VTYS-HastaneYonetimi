@@ -1,0 +1,94 @@
+﻿<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>@ViewData["Title"] - Hastane Yönetim Sistemi</title>
+    <link rel="stylesheet" href="~/lib/bootstrap/dist/css/bootstrap.min.css" />
+    <link rel="stylesheet" href="~/css/site.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/HastaneYonetimDB.styles.css" asp-append-version="true" />
+</head>
+<body class="bg-light">
+    @{
+        // Aktif menüyü vurgulamak için hangi controller'da olduğumuzu alıyoruz
+        var aktif = ViewContext.RouteData.Values["controller"]?.ToString();
+    }
+    <div class="d-flex">
+        <!-- Sol menü (sidebar) -->
+        <nav class="sidebar bg-primary text-white d-flex flex-column p-3">
+            <a class="fs-5 fw-bold text-white text-decoration-none mb-4" asp-controller="Home" asp-action="Index">
+                🏥 Hastane YS
+            </a>
+            @{
+                // Menü: kullanıcının okuma yetkisi olan sayfalar (yönetici hepsini görür)
+                var gruplar = new (string Baslik, (string Ctrl, string Ad, string? Tablo)[] Ogeler)[]
+                {
+                    ("", new (string, string, string?)[] { ("Home", "Dashboard", null) }),
+                    ("Hasta işlemleri", new (string, string, string?)[] {
+                        ("Hastalar", "Hastalar", Tablolar.Hasta), ("Randevular", "Randevular", Tablolar.Randevu),
+                        ("Muayeneler", "Muayeneler", Tablolar.Muayene), ("Receteler", "Reçeteler", Tablolar.Recete),
+                        ("Laboratuvar", "Laboratuvar", Tablolar.LabTalebi), ("Yatislar", "Yatış ve Odalar", Tablolar.Yatis),
+                        ("Ameliyatlar", "Ameliyatlar", Tablolar.Ameliyat), ("Faturalar", "Faturalar", Tablolar.Fatura) }),
+                    ("Tanımlar", new (string, string, string?)[] {
+                        ("Doktorlar", "Doktorlar", Tablolar.Doktor), ("Personel", "Personel", Tablolar.Personel),
+                        ("Bolumler", "Bölümler", Tablolar.Bolum), ("Ilaclar", "İlaçlar", Tablolar.Ilac),
+                        ("Tanilar", "Tanılar", Tablolar.Tani) }),
+                    ("Yönetim", new (string, string, string?)[] { ("Raporlar", "Raporlar", Tablolar.Randevu) }),
+                };
+            }
+            <div class="sidebar-menu flex-grow-1">
+                @foreach (var (baslik, ogeler) in gruplar)
+                {
+                    var gorunen = ogeler.Where(o => o.Tablo == null || Yetki.Var(o.Tablo)).ToList();
+                    if (baslik == "Yönetim" && Yetki.Yonetici)
+                    {
+                        gorunen.Add(("Kullanicilar", "Kullanıcılar ve Yetkiler", null));
+                        gorunen.Add(("Aktarim", "Veri Aktarımı", null));
+                        gorunen.Add(("Yedekleme", "Yedekleme", null));
+                    }
+                    if (gorunen.Count == 0) { continue; }
+                    if (baslik != "") { <div class="menu-baslik">@baslik</div> }
+                    <ul class="nav nav-pills flex-column gap-1 mb-2">
+                        @foreach (var (ctrl, ad, _) in gorunen)
+                        {
+                            <li><a class="nav-link text-white py-1 @(aktif == ctrl ? "active" : "")" asp-controller="@ctrl" asp-action="Index">@ad</a></li>
+                        }
+                    </ul>
+                }
+            </div>
+            <div class="mt-auto">
+                <form asp-controller="Account" asp-action="Logout" method="post">
+                    <button type="submit" class="nav-link text-white-50 btn btn-link p-0 px-3">Çıkış yap</button>
+                </form>
+            </div>
+        </nav>
+
+        <!-- Sağ taraf: üst çubuk + sayfa içeriği -->
+        <div class="flex-grow-1">
+            <header class="bg-white border-bottom px-4 py-3 d-flex justify-content-between align-items-center">
+                <h1 class="h5 mb-0">@ViewData["Title"]</h1>
+                <span class="text-muted small">
+                    @(User.FindFirst("AdSoyad")?.Value ?? User.Identity?.Name)
+                    <span class="badge text-bg-primary ms-1">@(User.FindFirst("RolAdi")?.Value ?? HastaneYonetimDB.Models.Roller.Ad(User.FindFirst(System.Security.Claims.ClaimTypes.Role)?.Value))</span>
+                </span>
+            </header>
+            <main class="p-4">
+                @if (TempData["Mesaj"] is string mesaj)
+                {
+                    <div class="alert alert-success alert-dismissible fade show">@mesaj <button type="button" class="btn-close" data-bs-dismiss="alert"></button></div>
+                }
+                @if (TempData["Hata"] is string hataMesaji)
+                {
+                    <div class="alert alert-danger alert-dismissible fade show">@hataMesaji <button type="button" class="btn-close" data-bs-dismiss="alert"></button></div>
+                }
+                @RenderBody()
+            </main>
+        </div>
+    </div>
+
+    <script src="~/lib/jquery/dist/jquery.min.js"></script>
+    <script src="~/lib/bootstrap/dist/js/bootstrap.bundle.min.js"></script>
+    <script src="~/js/site.js" asp-append-version="true"></script>
+    @await RenderSectionAsync("Scripts", required: false)
+</body>
+</html>

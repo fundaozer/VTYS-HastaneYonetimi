@@ -1,0 +1,38 @@
+@{
+    ViewData["Title"] = "Doktorlar";
+    var bugun = DateOnly.FromDateTime(DateTime.Today);
+}
+
+<div class="row g-3">
+    @foreach (var d in Veri.Doktorlar.OrderByDescending(d => d.AktifMi))
+    {
+        var bugunku = Veri.Randevular.Count(r => r.DoktorID == d.DoktorID && r.RandevuTarihi == bugun && r.Durum != "Iptal");
+        var bekleyen = Veri.Randevular.Count(r => r.DoktorID == d.DoktorID && r.RandevuTarihi == bugun && r.Durum == "Planlandi");
+        <div class="col-md-6 col-xl-4">
+            <div class="card shadow-sm border-0 h-100 @(d.AktifMi ? "" : "opacity-50")">
+                <div class="card-body">
+                    <div class="d-flex gap-3 align-items-center mb-3">
+                        <span class="avatar avatar-lg">@d.Ad[0]@d.Soyad[0]</span>
+                        <div>
+                            <div class="fw-semibold">@d.TamAd</div>
+                            <div class="small text-muted">@d.UzmanlikAlani · @Veri.BolumAdi(d.BolumID)</div>
+                            @if (!d.AktifMi) { <span class="badge text-bg-secondary">Pasif</span> }
+                        </div>
+                    </div>
+                    <div class="row text-center g-2 mb-3">
+                        <div class="col"><div class="bg-light rounded py-2"><div class="fs-5 fw-bold">@bugunku</div><div class="small text-muted">Bugün</div></div></div>
+                        <div class="col"><div class="bg-light rounded py-2"><div class="fs-5 fw-bold text-primary">@bekleyen</div><div class="small text-muted">Bekleyen</div></div></div>
+                    </div>
+                    <div class="small text-muted">
+                        <div>📞 @d.Telefon</div>
+                        <div>✉️ @d.Eposta</div>
+                        <div>🎓 Diploma: @d.DiplomaNo</div>
+                    </div>
+                </div>
+                <div class="card-footer bg-white border-0 pt-0">
+                    <a asp-controller="Randevular" asp-action="Index" asp-route-doktorId="@d.DoktorID" class="btn btn-sm btn-outline-primary w-100">Bugünkü randevuları</a>
+                </div>
+            </div>
+        </div>
+    }
+</div>

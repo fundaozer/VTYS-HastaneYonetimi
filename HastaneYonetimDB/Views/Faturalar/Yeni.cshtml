@@ -1,0 +1,107 @@
+@using HastaneYonetimDB.Controllers
+@{
+    ViewData["Title"] = "Yeni Fatura";
+    int? hastaId = ViewBag.HastaId;
+    var hasta = ViewBag.Hasta as Hasta;
+    var kalemler = ViewBag.Kalemler as List<FaturalarController.Kalem>;
+    int sgkOrani = ViewBag.SgkOrani ?? 0;
+}
+
+<div class="card shadow-sm border-0 mb-3" style="max-width: 980px">
+    <div class="card-body">
+        <form method="get" class="d-flex gap-2 align-items-end">
+            <div class="flex-grow-1">
+                <label class="form-label small text-muted">Hasta</label>
+                <select name="hastaId" class="form-select" onchange="this.form.submit()">
+                    <option value="">Hasta seçin...</option>
+                    @foreach (var h in Veri.Hastalar.Where(h => h.AktifMi).OrderBy(h => h.Ad).ThenBy(h => h.Soyad))
+                    {
+                        <option value="@h.HastaID" selected="@(h.HastaID == hastaId)">@h.AdSoyad · @h.TCNo</option>
+                    }
+                </select>
+            </div>
+            <noscript><button class="btn btn-outline-primary">Getir</button></noscript>
+        </form>
+    </div>
+</div>
+
+@if (hasta != null && kalemler != null)
+{
+    <div class="card shadow-sm border-0" style="max-width: 980px">
+        <div class="card-header bg-white fw-semibold">Faturalanmamış hizmetler · @hasta.AdSoyad <span class="text-muted fw-normal small">(@(hasta.SosyalGuvence ?? "güvence yok"))</span></div>
+        <div class="card-body">
+            @if (kalemler.Count == 0)
+            {
+                <p class="text-muted mb-0">Bu hastanın faturalanmamış hizmeti yok. Tamamlanan muayene, istenen tahlil, taburcu olmuş yatış ve tamamlanan ameliyatlar burada listelenir.</p>
+            }
+            else
+            {
+                <form asp-action="Yeni" method="post" id="faturaForm">
+                    <input type="hidden" name="hastaId" value="@hasta.HastaID" />
+                    <table class="table align-middle">
+                        <thead class="table-light"><tr><th></th><th>Hizmet</th><th>Açıklama</th><th>Tarih</th><th class="text-end">Adet</th><th class="text-end">Birim fiyat</th></tr></thead>
+                        <tbody>
+                            @foreach (var k in kalemler)
+                            {
+                                <tr class="@(k.Secilebilir ? "" : "text-muted")">
+                                    <td><input class="form-check-input kalem" type="checkbox" name="secili" value="@k.Kod" checked="@k.Secilebilir" disabled="@(!k.Secilebilir)"
+                                               data-adet="@k.Adet" data-fiyat="@(k.BirimFiyat?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "")" /></td>
+                                    <td><span class="badge text-bg-light border">@k.Tur</span></td>
+                                    <td>@k.Aciklama @if (k.Not != null) { <div class="small text-warning">@k.Not</div> }</td>
+                                    <td class="small">@k.Tarih.ToString("dd.MM.yyyy")</td>
+                                    <td class="text-end">@k.Adet</td>
+                                    <td class="text-end">@(k.BirimFiyat is { } f ? Gorunum.Para(f) : "Muayene ücreti")</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                    <div class="row g-3 align-items-end">
+                        @if (kalemler.Any(k => k.BirimFiyat == null))
+                        {
+                            <div class="col-md-4">
+                                <label class="form-label small">Muayene ücreti (₺)</label>
+                                <input name="muayeneUcreti" id="muayeneUcreti" type="number" step="0.01" min="0" class="form-control" />
+                                <div class="form-text">Tüm bölümlerde aynı ücret uygulanır.</div>
+                            </div>
+                        }
+                        <div class="col-md-3">
+                            <label class="form-label small">SGK karşılama oranı (%)</label>
+                            <input name="sgkOrani" id="sgkOrani" type="number" min="0" max="100" value="@sgkOrani" class="form-control" />
+                        </div>
+                        <div class="col-md-5 text-end">
+                            <div class="small text-muted">Toplam <b id="toplam">0</b> · SGK <b id="sgk">0</b></div>
+                            <div class="fs-5">Hasta payı <b id="hastaPayi">0</b></div>
+                        </div>
+                    </div>
+                    <div class="mt-4 d-flex gap-2">
+                        <button class="btn btn-primary px-4">Faturayı kes</button>
+                        <a asp-action="Index" class="btn btn-outline-secondary">Vazgeç</a>
+                    </div>
+                </form>
+            }
+        </div>
+    </div>
+}
+
+@section Scripts {
+    <script>
+        // Seçilen kalemlere göre toplamları anlık hesaplar (kesin hesap sunucuda yapılır)
+        const form = document.getElementById('faturaForm');
+        if (form) {
+            const para = n => n.toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' ₺';
+            const hesapla = () => {
+                const mu = parseFloat(document.getElementById('muayeneUcreti')?.value || '0') || 0;
+                let toplam = 0;
+                form.querySelectorAll('.kalem:checked').forEach(k => toplam += (+k.dataset.adet) * (k.dataset.fiyat === '' ? mu : +k.dataset.fiyat));
+                const oran = Math.min(100, Math.max(0, +document.getElementById('sgkOrani').value || 0));
+                const sgk = Math.round(toplam * oran) / 100;
+                document.getElementById('toplam').textContent = para(toplam);
+                document.getElementById('sgk').textContent = para(sgk);
+                document.getElementById('hastaPayi').textContent = para(toplam - sgk);
+            };
+            form.addEventListener('input', hesapla);
+            form.addEventListener('change', hesapla);
+            hesapla();
+        }
+    </script>
+}

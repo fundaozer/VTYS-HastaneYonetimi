@@ -1,0 +1,54 @@
+@model Randevu
+@{
+    ViewData["Title"] = "Yeni Randevu";
+}
+
+<div class="card shadow-sm border-0" style="max-width: 720px">
+    <div class="card-body p-4">
+        <form asp-action="Yeni" method="post" novalidate>
+            <div asp-validation-summary="ModelOnly" class="alert alert-danger small"></div>
+            <div class="row g-3">
+                <div class="col-md-6">
+                    <label asp-for="HastaID" class="form-label"></label>
+                    <select asp-for="HastaID" asp-items="ViewBag.Hastalar" class="form-select">
+                        <option value="0">Hasta seçin...</option>
+                    </select>
+                    <span asp-validation-for="HastaID" class="text-danger small"></span>
+                    <div class="form-text"><a asp-controller="Hastalar" asp-action="Yeni">Listede yok mu? Yeni hasta ekle</a></div>
+                </div>
+                <div class="col-md-6">
+                    <label asp-for="DoktorID" class="form-label"></label>
+                    <select asp-for="DoktorID" asp-items="ViewBag.Doktorlar" class="form-select">
+                        <option value="0">Doktor seçin...</option>
+                    </select>
+                    <span asp-validation-for="DoktorID" class="text-danger small"></span>
+                </div>
+                <div class="col-md-4">
+                    <label asp-for="RandevuTarihi" class="form-label"></label>
+                    <input asp-for="RandevuTarihi" type="date" class="form-control" />
+                </div>
+                <div class="col-md-4">
+                    <label asp-for="RandevuSaati" class="form-label"></label>
+                    <input asp-for="RandevuSaati" type="time" step="900" class="form-control" />
+                    <span asp-validation-for="RandevuSaati" class="text-danger small"></span>
+                </div>
+                <div class="col-md-4">
+                    <label asp-for="RandevuTuru" class="form-label"></label>
+                    <select asp-for="RandevuTuru" class="form-select">
+                        <option>Muayene</option>
+                        <option>Kontrol</option>
+                        <option>Konsültasyon</option>
+                    </select>
+                </div>
+                <div class="col-12">
+                    <label asp-for="Notlar" class="form-label"></label>
+                    <textarea asp-for="Notlar" class="form-control" rows="2"></textarea>
+                </div>
+            </div>
+            <div class="d-flex gap-2 mt-4">
+                <button class="btn btn-primary px-4">Randevuyu oluştur</button>
+                <a asp-action="Index" class="btn btn-outline-secondary">Vazgeç</a>
+            </div>
+        </form>
+    </div>
+</div>

@@ -1,0 +1,32 @@
+@model List<Tani>
+@{
+    ViewData["Title"] = "Tanılar";
+    ViewData["AramaIpucu"] = "Tanı kodu veya adı...";
+}
+
+<partial name="_Arama" model="(string?)ViewBag.Ara" />
+
+<div class="card shadow-sm border-0">
+    <div class="card-body p-0">
+        <table class="table table-hover align-middle mb-0">
+            <thead class="table-light">
+                <tr><th style="width:120px">Kod</th><th>Tanı</th><th>Açıklama</th></tr>
+            </thead>
+            <tbody>
+                @if (Model.Count == 0)
+                {
+                    <tr><td colspan="3" class="text-center text-muted py-4">Kayıt bulunamadı</td></tr>
+                }
+                @foreach (var t in Model)
+                {
+                    <tr>
+                        <td><span class="badge text-bg-primary">@t.TaniKodu</span></td>
+                        <td class="fw-semibold">@t.TaniAdi</td>
+                        <td class="small text-muted">@t.Aciklama</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+    <div class="card-footer bg-white small text-muted">@Model.Count tanı</div>
+</div>
