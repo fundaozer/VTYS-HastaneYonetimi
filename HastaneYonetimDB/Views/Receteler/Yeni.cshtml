@@ -1,0 +1,88 @@
+@model List<ReceteDetay>
+@{
+    ViewData["Title"] = "Reçete Yaz";
+    int muayeneId = ViewBag.MuayeneId;
+    var ilaclar = (List<Ilac>)ViewBag.Ilaclar;
+    var seciliTur = ViewBag.ReceteTuru as string ?? "Normal";
+    var hasta = Veri.MuayeneHastasi(muayeneId);
+}
+
+<div class="card shadow-sm border-0" style="max-width: 980px">
+    <div class="card-body p-4">
+        <div class="d-flex justify-content-between mb-3">
+            <div><span class="text-muted small">Hasta</span><div class="fw-semibold">@hasta?.AdSoyad</div></div>
+            <div class="text-end"><span class="text-muted small">Muayene</span><div>#@muayeneId</div></div>
+        </div>
+        <form asp-action="Yeni" method="post">
+            <input type="hidden" name="muayeneId" value="@muayeneId" />
+            <div asp-validation-summary="ModelOnly" class="alert alert-danger small"></div>
+
+            <div class="mb-3" style="max-width: 260px">
+                <label class="form-label">Reçete türü</label>
+                <select name="receteTuru" class="form-select">
+                    @foreach (var t in HastaneYonetimDB.Controllers.RecetelerController.ReceteTurleri)
+                    {
+                        <option selected="@(t == seciliTur)">@t</option>
+                    }
+                </select>
+            </div>
+
+            <table class="table align-middle">
+                <thead class="table-light">
+                    <tr><th style="width:34%">İlaç</th><th>Doz</th><th style="width:110px">Günde</th><th style="width:110px">Gün</th><th style="width:100px">Kutu</th><th></th></tr>
+                </thead>
+                <tbody id="satirlar">
+                    @for (int i = 0; i < Model.Count; i++)
+                    {
+                        <tr class="ilac-satir">
+                            <td>
+                                <select name="ilaclar[@i].IlacID" class="form-select form-select-sm" required>
+                                    <option value="0">İlaç seçin...</option>
+                                    @foreach (var il in ilaclar)
+                                    {
+                                        <option value="@il.IlacID" selected="@(il.IlacID == Model[i].IlacID)">@il.IlacAdi (@il.Form)</option>
+                                    }
+                                </select>
+                            </td>
+                            <td><input name="ilaclar[@i].Doz" value="@Model[i].Doz" class="form-control form-control-sm" placeholder="ör. 1 tablet" maxlength="50" required /></td>
+                            <td><input name="ilaclar[@i].GunlukKullanim" value="@(Model[i].GunlukKullanim > 0 ? Model[i].GunlukKullanim : 1)" type="number" min="1" class="form-control form-control-sm" /></td>
+                            <td><input name="ilaclar[@i].KullanimGunu" value="@(Model[i].KullanimGunu > 0 ? Model[i].KullanimGunu : 7)" type="number" min="1" class="form-control form-control-sm" /></td>
+                            <td><input name="ilaclar[@i].KutuAdedi" value="@(Model[i].KutuAdedi > 0 ? Model[i].KutuAdedi : 1)" type="number" min="1" class="form-control form-control-sm" /></td>
+                            <td><button type="button" class="btn btn-sm btn-link text-danger satir-sil" title="Kaldır">✕</button></td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+            <button type="button" id="satirEkle" class="btn btn-sm btn-outline-primary mb-4">+ İlaç ekle</button>
+
+            <div class="d-flex gap-2">
+                <button class="btn btn-primary px-4">Reçeteyi kaydet</button>
+                <a asp-controller="Muayeneler" asp-action="Detay" asp-route-id="@muayeneId" class="btn btn-outline-secondary">Vazgeç</a>
+            </div>
+        </form>
+    </div>
+</div>
+
+@section Scripts {
+    <script>
+        // Satır ekle/sil; isimler ilaclar[0], ilaclar[1]... olarak yeniden numaralanır
+        const govde = document.getElementById('satirlar');
+        function numarala() {
+            govde.querySelectorAll('tr').forEach((tr, i) =>
+                tr.querySelectorAll('[name]').forEach(el => el.name = el.name.replace(/ilaclar\[\d+\]/, `ilaclar[${i}]`)));
+        }
+        document.getElementById('satirEkle').addEventListener('click', () => {
+            const yeni = govde.querySelector('tr').cloneNode(true);
+            yeni.querySelectorAll('select').forEach(s => s.value = '0');
+            yeni.querySelector('[name$=".Doz"]').value = '';
+            govde.appendChild(yeni);
+            numarala();
+        });
+        govde.addEventListener('click', e => {
+            if (e.target.classList.contains('satir-sil') && govde.querySelectorAll('tr').length > 1) {
+                e.target.closest('tr').remove();
+                numarala();
+            }
+        });
+    </script>
+}

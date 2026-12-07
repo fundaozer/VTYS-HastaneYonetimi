@@ -1,0 +1,85 @@
+@using HastaneYonetimDB.Models
+@{
+    // Login sayfası sol menüyü göstermesin diye ortak layout'u kullanmıyoruz
+    Layout = null;
+    var seciliRol = ViewData["Rol"] as string ?? Roller.Yonetici;
+    var hata = ViewData["Hata"] as string;
+    var kurulum = ViewData["Kurulum"] as bool? ?? false;
+    var girisTurleri = new[]
+    {
+        (Rol: Roller.Yonetici, Ikon: "🛡️"),
+        (Rol: Roller.Doktor,   Ikon: "🩺"),
+        (Rol: Roller.Personel, Ikon: "🗂️"),
+    };
+}
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Giriş - Hastane Yönetim Sistemi</title>
+    <link rel="stylesheet" href="~/lib/bootstrap/dist/css/bootstrap.min.css" />
+    <link rel="stylesheet" href="~/css/site.css" asp-append-version="true" />
+</head>
+<body>
+    <div class="login-bg d-flex align-items-center justify-content-center p-3">
+        <div class="card login-card shadow-lg border-0">
+            <div class="card-body p-4 p-md-5">
+                <div class="text-center mb-4">
+                    <div class="fs-1">🏥</div>
+                    <h1 class="h4 fw-bold mb-1">Hastane Yönetim Sistemi</h1>
+                    <p class="text-muted small mb-0">Giriş türünü seçip giriş yapın</p>
+                </div>
+
+                @if (kurulum)
+                {
+                    <div class="alert alert-warning py-2 small" role="alert">
+                        <b>İlk kurulum:</b> Veritabanında henüz yönetici hesabı yok. Yönetici girişiyle
+                        <code>admin</code> / <code>admin123</code> kullanıp Kullanıcılar ekranından hesapları oluşturun.
+                        İlk yönetici hesabı açılınca bu geçici giriş kapanır.
+                    </div>
+                }
+                @if (!string.IsNullOrEmpty(hata))
+                {
+                    <div class="alert alert-danger py-2 small" role="alert">@hata</div>
+                }
+
+                <form asp-controller="Account" asp-action="Login" asp-route-returnUrl="@ViewData["ReturnUrl"]" method="post">
+                    <!-- Giriş türü: Yönetici / Doktor / Personel -->
+                    <div class="giris-turu mb-3" role="group" aria-label="Giriş türü">
+                        @foreach (var t in girisTurleri)
+                        {
+                            var id = "rol-" + t.Rol;
+                            <input type="radio" class="btn-check" name="rol" id="@id" value="@t.Rol" autocomplete="off" @(t.Rol == seciliRol ? "checked" : "") />
+                            <label class="btn btn-outline-primary" for="@id">
+                                <span class="d-block fs-5">@t.Ikon</span>
+                                <span class="small">@Roller.Ad(t.Rol)</span>
+                            </label>
+                        }
+                    </div>
+
+                    <div class="form-floating mb-3">
+                        <input type="text" class="form-control" id="kullaniciAdi" name="kullaniciAdi" placeholder=" " value="@ViewData["KullaniciAdi"]" required />
+                        <label for="kullaniciAdi">Kullanıcı adı</label>
+                    </div>
+                    <div class="form-floating mb-3">
+                        <input type="password" class="form-control" id="sifre" name="sifre" placeholder=" " required />
+                        <label for="sifre">Şifre</label>
+                    </div>
+                    <!-- Güvenlik kontrolü: basit toplama sorusu -->
+                    <input type="hidden" name="guvenlikAnahtari" value="@ViewData["GuvenlikAnahtari"]" />
+                    <div class="input-group mb-3">
+                        <span class="input-group-text">🛡️ Güvenlik sorusu: <b class="ms-1">@ViewData["GuvenlikSorusu"]</b></span>
+                        <input type="text" inputmode="numeric" class="form-control" name="guvenlikCevabi" placeholder="Cevap" autocomplete="off" required />
+                    </div>
+                    <div class="form-check mb-3">
+                        <input class="form-check-input" type="checkbox" id="beniHatirla" name="beniHatirla" value="true" />
+                        <label class="form-check-label" for="beniHatirla">Beni hatırla</label>
+                    </div>
+                    <button type="submit" class="btn btn-primary w-100 py-2">Giriş Yap</button>
+                </form>
+            </div>
+        </div>
+    </div>
+</body>
+</html>

@@ -1,0 +1,54 @@
+@{
+    ViewData["Title"] = "Faturalar";
+    var odenen = (Dictionary<int, decimal>)ViewBag.Odenen;
+    var secili = ViewBag.Durum as string;
+    var tumu = Veri.Faturalar;
+    var liste = tumu.Where(f => string.IsNullOrEmpty(secili) || f.Durum == secili).OrderByDescending(f => f.FaturaTarihi).ThenByDescending(f => f.FaturaNo).ToList();
+    var aktif = tumu.Where(f => f.Durum != "Iptal").ToList();
+    decimal Odenen(Fatura f) => odenen.GetValueOrDefault(f.FaturaID);
+    var kalan = aktif.Sum(f => Math.Max(0, f.HastaPayi - Odenen(f)));
+    var durumlar = new[] { "Bekliyor", "KismiOdendi", "Odendi", "Iptal" };
+}
+
+<div class="row g-3 mb-4">
+    <div class="col-md-3"><div class="card stat-card shadow-sm"><div class="card-body"><div class="text-muted small">Toplam tutar</div><div class="fs-4 fw-bold">@Gorunum.Para(aktif.Sum(f => f.ToplamTutar))</div></div></div></div>
+    <div class="col-md-3"><div class="card stat-card shadow-sm" style="border-left-color: var(--bs-info)"><div class="card-body"><div class="text-muted small">SGK payı</div><div class="fs-4 fw-bold">@Gorunum.Para(aktif.Sum(f => f.SgkPayi))</div></div></div></div>
+    <div class="col-md-3"><div class="card stat-card shadow-sm" style="border-left-color: var(--bs-success)"><div class="card-body"><div class="text-muted small">Tahsil edilen</div><div class="fs-4 fw-bold">@Gorunum.Para(aktif.Sum(Odenen))</div></div></div></div>
+    <div class="col-md-3"><div class="card stat-card shadow-sm" style="border-left-color: var(--bs-warning)"><div class="card-body"><div class="text-muted small">Bekleyen hasta payı</div><div class="fs-4 fw-bold">@Gorunum.Para(kalan)</div></div></div></div>
+</div>
+
+<div class="d-flex flex-wrap justify-content-between gap-2 mb-3">
+    <div class="d-flex flex-wrap gap-2">
+        <a href="?" class="btn btn-sm @(string.IsNullOrEmpty(secili) ? "btn-primary" : "btn-outline-primary")">Tümü <span class="badge text-bg-light">@tumu.Count</span></a>
+        @foreach (var d in durumlar)
+        {
+            <a href="?durum=@d" class="btn btn-sm @(secili == d ? "btn-primary" : "btn-outline-primary")">@Gorunum.Durum(d).Yazi <span class="badge text-bg-light">@tumu.Count(f => f.Durum == d)</span></a>
+        }
+    </div>
+    @if (Yetki.Var(Tablolar.Fatura, Islem.Ekleme)) { <a asp-action="Yeni" class="btn btn-primary">+ Yeni Fatura</a> }
+</div>
+
+<div class="card shadow-sm border-0">
+    <div class="card-body p-0">
+        <table class="table table-hover align-middle mb-0">
+            <thead class="table-light"><tr><th>Fatura No</th><th>Hasta</th><th>Tarih</th><th class="text-end">Toplam</th><th class="text-end">SGK</th><th class="text-end">Hasta payı</th><th class="text-end">Ödenen</th><th>Durum</th><th></th></tr></thead>
+            <tbody>
+                @if (liste.Count == 0) { <tr><td colspan="9" class="text-center text-muted py-4">Fatura yok</td></tr> }
+                @foreach (var f in liste)
+                {
+                    <tr class="@(f.Durum == "Iptal" ? "text-muted" : "")">
+                        <td class="font-monospace small">@f.FaturaNo</td>
+                        <td><a asp-controller="Hastalar" asp-action="Detay" asp-route-id="@f.HastaID" class="text-decoration-none">@Veri.HastaBul(f.HastaID)?.AdSoyad</a></td>
+                        <td>@f.FaturaTarihi.ToString("dd.MM.yyyy")</td>
+                        <td class="text-end">@Gorunum.Para(f.ToplamTutar)</td>
+                        <td class="text-end text-muted">@Gorunum.Para(f.SgkPayi)</td>
+                        <td class="text-end fw-semibold">@Gorunum.Para(f.HastaPayi)</td>
+                        <td class="text-end">@Gorunum.Para(Odenen(f))</td>
+                        <td><partial name="_Durum" model="f.Durum" /></td>
+                        <td class="text-end"><a asp-action="Detay" asp-route-id="@f.FaturaID" class="btn btn-sm btn-outline-primary">Aç</a></td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+</div>

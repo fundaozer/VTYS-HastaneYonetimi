@@ -1,0 +1,114 @@
+@model HastaneYonetimDB.Controllers.RaporlarController.Model
+@{
+    ViewData["Title"] = "Raporlar";
+    var aralik = new { baslangic = Model.Baslangic.ToString("yyyy-MM-dd"), bitis = Model.Bitis.ToString("yyyy-MM-dd") };
+    var doluluk = Model.ToplamYatak == 0 ? 0 : 100 * Model.AktifYatis / Model.ToplamYatak;
+    var toplamRandevu = Math.Max(1, Model.RandevuDurumlari.Sum(x => x.Sayi));
+    var bolum = Model.Tablolar["bolum"];
+    var enCok = Math.Max(1, bolum.Satirlar.Max(s => (int)s[1]!));
+    string Hucre(object? d) => d switch { decimal m => Gorunum.Para(m), _ => d?.ToString() ?? "" };
+}
+
+<form method="get" class="card shadow-sm border-0 mb-3 d-print-none">
+    <div class="card-body d-flex flex-wrap gap-2 align-items-end">
+        <div><label class="form-label small text-muted mb-1">Başlangıç</label><input type="date" name="baslangic" value="@aralik.baslangic" class="form-control" /></div>
+        <div><label class="form-label small text-muted mb-1">Bitiş</label><input type="date" name="bitis" value="@aralik.bitis" class="form-control" /></div>
+        <button class="btn btn-primary">Uygula</button>
+        <a href="?baslangic=@DateTime.Today.AddDays(-30).ToString("yyyy-MM-dd")&bitis=@DateTime.Today.ToString("yyyy-MM-dd")" class="btn btn-outline-secondary">Son 30 gün</a>
+        <a href="?baslangic=@DateTime.Today.Year-01-01&bitis=@DateTime.Today.ToString("yyyy-MM-dd")" class="btn btn-outline-secondary">Bu yıl</a>
+        <button type="button" class="btn btn-outline-secondary ms-auto" onclick="window.print()">🖨️ Yazdır</button>
+    </div>
+</form>
+<p class="small text-muted d-none d-print-block">Dönem: @Model.Baslangic.ToString("dd.MM.yyyy") – @Model.Bitis.ToString("dd.MM.yyyy")</p>
+
+<div class="row g-3 mb-3">
+    @foreach (var (baslik, deger, renk) in new[] {
+        ("Aktif hasta", Model.HastaSayisi.ToString(), "primary"), ("Dönemde yeni hasta", Model.YeniHasta.ToString(), "primary"),
+        ("Randevu", Model.Randevu.ToString(), "info"), ("Muayene", Model.Muayene.ToString(), "info"),
+        ("Kesilen fatura", Gorunum.Para(Model.FaturaToplami), "success"), ("Tahsilat", Gorunum.Para(Model.Tahsilat), "success") })
+    {
+        <div class="col-6 col-md-4 col-xl-2">
+            <div class="card stat-card shadow-sm h-100" style="border-left-color: var(--bs-@renk)">
+                <div class="card-body py-3"><div class="text-muted small">@baslik</div><div class="fs-5 fw-bold">@deger</div></div>
+            </div>
+        </div>
+    }
+</div>
+
+<div class="row g-3 mb-3">
+    <div class="col-lg-6">
+        <div class="card shadow-sm border-0 h-100">
+            <div class="card-header bg-white fw-semibold d-flex justify-content-between">
+                <span>@bolum.Baslik</span>
+                <a asp-action="Indir" asp-route-rapor="bolum" asp-all-route-data="@(new Dictionary<string, string> { ["baslangic"] = aralik.baslangic, ["bitis"] = aralik.bitis })" class="small d-print-none">⬇ CSV</a>
+            </div>
+            <div class="card-body">
+                @foreach (var s in bolum.Satirlar)
+                {
+                    var sayi = (int)s[1]!;
+                    <div class="mb-3">
+                        <div class="d-flex justify-content-between small mb-1"><span>@s[0]</span><span class="fw-semibold">@sayi</span></div>
+                        <div class="progress" style="height:10px"><div class="progress-bar" style="width:@(100 * sayi / enCok)%"></div></div>
+                    </div>
+                }
+            </div>
+        </div>
+    </div>
+    <div class="col-lg-6">
+        <div class="card shadow-sm border-0 mb-3">
+            <div class="card-header bg-white fw-semibold">Randevu durumları</div>
+            <div class="card-body">
+                @if (Model.RandevuDurumlari.Count == 0) { <p class="text-muted small mb-0">Bu dönemde randevu yok.</p> }
+                else
+                {
+                    <div class="progress mb-3" style="height:24px">
+                        @foreach (var (durum, sayi) in Model.RandevuDurumlari)
+                        {
+                            var (yazi, renk) = Gorunum.Durum(durum);
+                            <div class="progress-bar bg-@renk" style="width:@((100.0 * sayi / toplamRandevu).ToString(System.Globalization.CultureInfo.InvariantCulture))%" title="@yazi: @sayi"></div>
+                        }
+                    </div>
+                    <div class="d-flex flex-wrap gap-3 small">
+                        @foreach (var (durum, sayi) in Model.RandevuDurumlari) { <span><partial name="_Durum" model="durum" /> @sayi</span> }
+                    </div>
+                }
+            </div>
+        </div>
+        <div class="card shadow-sm border-0">
+            <div class="card-header bg-white fw-semibold">Yatak doluluk oranı (şu an)</div>
+            <div class="card-body d-flex align-items-center gap-4">
+                <div class="doluluk" style="--yuzde:@doluluk">@doluluk%</div>
+                <div class="small text-muted">@Model.AktifYatis / @Model.ToplamYatak yatak dolu<br />Ameliyathane hariç, yatan hasta sayısına göre</div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="row g-3">
+    @foreach (var anahtar in new[] { "gelir", "doktor", "tani", "ilac", "lab", "oda" })
+    {
+        var t = Model.Tablolar[anahtar];
+        <div class="@(anahtar is "gelir" or "doktor" ? "col-12" : "col-lg-6")">
+            <div class="card shadow-sm border-0 h-100">
+                <div class="card-header bg-white fw-semibold d-flex justify-content-between">
+                    <span>@t.Baslik</span>
+                    <a asp-action="Indir" asp-route-rapor="@anahtar" asp-all-route-data="@(new Dictionary<string, string> { ["baslangic"] = aralik.baslangic, ["bitis"] = aralik.bitis })" class="small d-print-none">⬇ CSV</a>
+                </div>
+                <div class="card-body p-0">
+                    <table class="table table-sm align-middle mb-0">
+                        <thead class="table-light">
+                            <tr>@for (int i = 0; i < t.Sutunlar.Length; i++) { <th class="@(i > 0 && t.Satirlar.FirstOrDefault()?[i] is int or decimal ? "text-end" : "")">@t.Sutunlar[i]</th> }</tr>
+                        </thead>
+                        <tbody>
+                            @if (t.Satirlar.Count == 0) { <tr><td colspan="@t.Sutunlar.Length" class="text-center text-muted py-3 small">Bu dönemde kayıt yok</td></tr> }
+                            @foreach (var s in t.Satirlar)
+                            {
+                                <tr>@for (int i = 0; i < s.Length; i++) { <td class="@(s[i] is int or decimal ? "text-end" : "")">@Hucre(s[i])</td> }</tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    }
+</div>

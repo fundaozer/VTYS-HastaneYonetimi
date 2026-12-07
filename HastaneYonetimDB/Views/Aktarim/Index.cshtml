@@ -1,0 +1,51 @@
+@using HastaneYonetimDB.Controllers
+@{
+    ViewData["Title"] = "Veri Aktarımı";
+}
+
+<div class="row g-3">
+    <div class="col-lg-7">
+        <div class="card shadow-sm border-0 h-100">
+            <div class="card-header bg-white fw-semibold">⬇ Dışa aktar (Excel / CSV)</div>
+            <div class="card-body">
+                <p class="small text-muted">Tablonun tüm kayıtları CSV dosyası olarak iner. Excel'de çift tıklayınca Türkçe karakterlerle açılır.
+                    Kullanıcı tablosu şifre özetleri içerdiği için listede yok.</p>
+                <div class="row g-2">
+                    @foreach (var (tablo, ad) in AktarimController.DisaTablolar)
+                    {
+                        <div class="col-sm-6 col-xl-4">
+                            <a asp-action="Disa" asp-route-tablo="@tablo" class="btn btn-outline-primary w-100 text-start btn-sm">
+                                @ad <span class="d-block small text-muted">@tablo</span>
+                            </a>
+                        </div>
+                    }
+                </div>
+            </div>
+        </div>
+    </div>
+    <div class="col-lg-5">
+        <div class="card shadow-sm border-0">
+            <div class="card-header bg-white fw-semibold">⬆ İçe aktar (CSV)</div>
+            <div class="card-body">
+                <ol class="small text-muted ps-3">
+                    <li>Şablonu indirin, Excel'de doldurun (örnek satırı silin).</li>
+                    <li>"CSV UTF-8 (virgülle ayrılmış)" olarak kaydedin.</li>
+                    <li>Dosyayı seçip yükleyin. Hatalı veya zaten kayıtlı satırlar atlanır, nedenleri listelenir.</li>
+                </ol>
+                <div class="d-flex flex-wrap gap-2 mb-3">
+                    @foreach (var (tablo, t) in AktarimController.IceTablolar)
+                    {
+                        <a asp-action="Sablon" asp-route-tablo="@tablo" class="btn btn-sm btn-outline-secondary">📄 @t.Ad şablonu</a>
+                    }
+                </div>
+                <form asp-action="Ice" method="post" enctype="multipart/form-data" class="vstack gap-2">
+                    <select name="tablo" class="form-select">
+                        @foreach (var (tablo, t) in AktarimController.IceTablolar) { <option value="@tablo">@t.Ad (@tablo)</option> }
+                    </select>
+                    <input type="file" name="dosya" accept=".csv,text/csv" class="form-control" required />
+                    <button class="btn btn-primary">Yükle</button>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>

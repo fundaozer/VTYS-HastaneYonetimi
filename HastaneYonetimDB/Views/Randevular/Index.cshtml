@@ -1,0 +1,88 @@
+@model List<Randevu>
+@{
+    ViewData["Title"] = "Randevular";
+    DateOnly gun = ViewBag.Tarih;
+    string? durum = ViewBag.Durum;
+    string Link(DateOnly g) => Url.Action("Index", new { tarih = g.ToString("yyyy-MM-dd"), durum, doktorId = ViewBag.DoktorId })!;
+    var durumlar = new[] { ("", "Tümü"), ("Planlandi", "Planlandı"), ("Tamamlandi", "Tamamlandı"), ("Gelmedi", "Gelmedi"), ("Iptal", "İptal") };
+}
+
+
+<div class="d-flex flex-wrap gap-2 justify-content-between align-items-center mb-3">
+    <div class="d-flex align-items-center gap-2">
+        <a href="@Link(gun.AddDays(-1))" class="btn btn-outline-secondary">‹</a>
+        <form method="get" class="d-flex gap-2">
+            <input type="date" name="tarih" value="@gun.ToString("yyyy-MM-dd")" class="form-control" onchange="this.form.submit()" />
+            <input type="hidden" name="durum" value="@durum" />
+            <select name="doktorId" asp-items="ViewBag.Doktorlar" class="form-select" onchange="this.form.submit()">
+                <option value="">Tüm doktorlar</option>
+            </select>
+        </form>
+        <a href="@Link(gun.AddDays(1))" class="btn btn-outline-secondary">›</a>
+        <a asp-action="Index" class="btn btn-link">Bugün</a>
+    </div>
+    @if (Yetki.Var(Tablolar.Randevu, Islem.Ekleme)) { <a asp-action="Yeni" class="btn btn-primary">+ Yeni Randevu</a> }
+</div>
+
+<ul class="nav nav-pills mb-3 gap-1">
+    @foreach (var (deger, yazi) in durumlar)
+    {
+        <li class="nav-item">
+            <a class="nav-link py-1 @((durum ?? "") == deger ? "active" : "")"
+               href="@Url.Action("Index", new { tarih = gun.ToString("yyyy-MM-dd"), durum = deger, doktorId = ViewBag.DoktorId })">@yazi</a>
+        </li>
+    }
+</ul>
+
+<div class="card shadow-sm border-0">
+    <div class="card-header bg-white fw-semibold">@gun.ToString("dd MMMM yyyy, dddd", new System.Globalization.CultureInfo("tr-TR"))</div>
+    <div class="card-body p-0">
+        <table class="table table-hover align-middle mb-0">
+            <thead class="table-light">
+                <tr><th style="width:90px">Saat</th><th>Hasta</th><th>Doktor</th><th>Bölüm</th><th>Tür</th><th>Durum</th><th class="text-end">İşlem</th></tr>
+            </thead>
+            <tbody>
+                @foreach (var r in Model)
+                {
+                    var h = Veri.HastaBul(r.HastaID);
+                    var d = Veri.DoktorBul(r.DoktorID);
+                    <tr>
+                        <td class="fw-semibold">@r.RandevuSaati.ToString("HH:mm")</td>
+                        <td><a asp-controller="Hastalar" asp-action="Detay" asp-route-id="@r.HastaID" class="text-decoration-none">@h?.AdSoyad</a></td>
+                        <td>@d?.TamAd</td>
+                        <td class="small text-muted">@(d != null ? Veri.BolumAdi(d.BolumID) : "")</td>
+                        <td>@r.RandevuTuru</td>
+                        <td><partial name="_Durum" model="r.Durum" /></td>
+                        <td class="text-end text-nowrap">
+                            @{ var muayene = Veri.Muayeneler.FirstOrDefault(m => m.RandevuID == r.RandevuID); }
+                            @if (muayene != null && Yetki.Var(Tablolar.Muayene))
+                            {
+                                <a asp-controller="Muayeneler" asp-action="Detay" asp-route-id="@muayene.MuayeneID" class="btn btn-sm btn-outline-primary">Muayene</a>
+                            }
+                            else if (r.Durum == "Planlandi" && Yetki.Var(Tablolar.Muayene, Islem.Ekleme))
+                            {
+                                <form asp-controller="Muayeneler" asp-action="Baslat" method="post" class="d-inline">
+                                    <input type="hidden" name="randevuId" value="@r.RandevuID" />
+                                    <button class="btn btn-sm btn-primary">Muayene başlat</button>
+                                </form>
+                            }
+                            @if (r.Durum == "Planlandi" && muayene == null && Yetki.Var(Tablolar.Randevu, Islem.Guncelleme))
+                            {
+                                <form asp-action="DurumDegistir" method="post" class="d-inline-flex gap-1">
+                                    <input type="hidden" name="id" value="@r.RandevuID" />
+                                    <button name="durum" value="Tamamlandi" class="btn btn-sm btn-outline-success" title="Tamamlandı">✓</button>
+                                    <button name="durum" value="Gelmedi" class="btn btn-sm btn-outline-danger" title="Gelmedi">✗</button>
+                                    <button name="durum" value="Iptal" class="btn btn-sm btn-outline-secondary" title="İptal">İptal</button>
+                                </form>
+                            }
+                        </td>
+                    </tr>
+                }
+                @if (Model.Count == 0)
+                {
+                    <tr><td colspan="7" class="text-center text-muted py-4">Bu gün için randevu yok</td></tr>
+                }
+            </tbody>
+        </table>
+    </div>
+</div>

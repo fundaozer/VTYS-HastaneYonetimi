@@ -1,0 +1,100 @@
+@{
+    ViewData["Title"] = "Laboratuvar";
+    var secili = ViewBag.Durum as string;
+    var tumu = Veri.LabTalepleri;
+    var talepler = tumu.Where(t => string.IsNullOrEmpty(secili) || t.Durum == secili)
+        .OrderBy(t => t.Durum == "Sonuclandi" || t.Durum == "Iptal").ThenByDescending(t => t.TalepTarihi).ToList();
+    bool guncelle = Yetki.Var(Tablolar.LabTalebi, Islem.Guncelleme);
+    var sayac = new[] { "Beklemede", "Alindi", "Sonuclandi" }
+        .Select(d => (Durum: d, Sayi: tumu.Count(t => t.Durum == d)));
+}
+
+<div class="row g-3 mb-4">
+    @foreach (var (d, sayi) in sayac)
+    {
+        var (yazi, renk) = Gorunum.Durum(d);
+        <div class="col-md-4">
+            <a href="?durum=@d" class="card stat-card shadow-sm text-decoration-none @(secili == d ? "border border-primary" : "")" style="border-left-color: var(--bs-@renk)">
+                <div class="card-body">
+                    <div class="text-muted small">@yazi</div>
+                    <div class="fs-3 fw-bold">@sayi</div>
+                </div>
+            </a>
+        </div>
+    }
+</div>
+
+<div class="row g-3">
+    <div class="col-lg-8">
+        <div class="card shadow-sm border-0">
+            <div class="card-header bg-white fw-semibold d-flex justify-content-between">
+                <span>Tahlil talepleri</span>
+                @if (!string.IsNullOrEmpty(secili)) { <a href="?" class="small fw-normal">Tümünü göster</a> }
+            </div>
+            <div class="card-body p-0">
+                <table class="table table-hover align-middle mb-0">
+                    <thead class="table-light"><tr><th>Talep</th><th>Hasta</th><th>Test</th><th>Sonuç</th><th>Durum</th>@if (guncelle) { <th></th> }</tr></thead>
+                    <tbody>
+                        @if (talepler.Count == 0)
+                        {
+                            <tr><td colspan="6" class="text-center text-muted py-4">Tahlil talebi yok. Tahlil, muayene ekranından istenir.</td></tr>
+                        }
+                        @foreach (var t in talepler)
+                        {
+                            var test = Veri.LabTestleri.First(x => x.TestID == t.TestID);
+                            <tr>
+                                <td class="small text-muted">@t.TalepTarihi.ToString("dd.MM HH:mm")</td>
+                                <td>@Veri.MuayeneHastasi(t.MuayeneID)?.AdSoyad</td>
+                                <td>@test.TestAdi <div class="small text-muted">@test.TestTuru</div></td>
+                                <td class="small">@(t.SonucDegeri ?? "—")</td>
+                                <td><partial name="_Durum" model="t.Durum" /></td>
+                                @if (guncelle)
+                                {
+                                    <td class="text-end text-nowrap">
+                                        @if (t.Durum == "Beklemede")
+                                        {
+                                            <form asp-action="DurumDegistir" asp-route-id="@t.TalepID" method="post" class="d-inline">
+                                                <button name="durum" value="Alindi" class="btn btn-sm btn-outline-info">Numune alındı</button>
+                                                <button name="durum" value="Iptal" class="btn btn-sm btn-outline-secondary">İptal</button>
+                                            </form>
+                                        }
+                                        @if (t.Durum is "Alindi" or "Sonuclandi")
+                                        {
+                                            <button class="btn btn-sm btn-outline-primary" type="button" data-bs-toggle="collapse" data-bs-target="#sonuc-@t.TalepID">@(t.Durum == "Alindi" ? "Sonuç gir" : "Düzelt")</button>
+                                        }
+                                    </td>
+                                }
+                            </tr>
+                            @if (guncelle && t.Durum is "Alindi" or "Sonuclandi")
+                            {
+                                <tr class="collapse" id="sonuc-@t.TalepID">
+                                    <td colspan="6" class="bg-light">
+                                        <form asp-action="SonucGir" asp-route-id="@t.TalepID" method="post" class="row g-2">
+                                            <div class="col-md-5"><input name="sonucDegeri" value="@t.SonucDegeri" class="form-control form-control-sm" placeholder="Sonuç değeri (ör. 95 mg/dL)" maxlength="500" required /></div>
+                                            <div class="col-md-5"><input name="aciklama" class="form-control form-control-sm" placeholder="Açıklama (isteğe bağlı)" maxlength="500" /></div>
+                                            <div class="col-md-2"><button class="btn btn-sm btn-primary w-100">Kaydet</button></div>
+                                        </form>
+                                    </td>
+                                </tr>
+                            }
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+    <div class="col-lg-4">
+        <div class="card shadow-sm border-0">
+            <div class="card-header bg-white fw-semibold">Test kataloğu</div>
+            <ul class="list-group list-group-flush">
+                @foreach (var t in Veri.LabTestleri)
+                {
+                    <li class="list-group-item d-flex justify-content-between align-items-center">
+                        <span>@t.TestAdi <span class="small text-muted d-block">@t.TestTuru</span></span>
+                        <span class="fw-semibold">@Gorunum.Para(t.Ucret)</span>
+                    </li>
+                }
+            </ul>
+        </div>
+    </div>
+</div>

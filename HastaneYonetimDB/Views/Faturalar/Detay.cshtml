@@ -1,0 +1,105 @@
+@model Fatura
+@{
+    ViewData["Title"] = "Fatura " + Model.FaturaNo;
+    var detaylar = (List<FaturaDetay>)ViewBag.Detaylar;
+    var odemeler = (List<Odeme>)ViewBag.Odemeler;
+    var hasta = Veri.HastaBul(Model.HastaID);
+    var odenen = odemeler.Sum(o => o.Tutar);
+    var kalan = Math.Max(0, Model.HastaPayi - odenen);
+    string Yontem(string y) => HastaneYonetimDB.Controllers.FaturalarController.OdemeYontemleri.FirstOrDefault(x => x.Deger == y).Ad ?? y;
+}
+
+<div class="row g-3">
+    <div class="col-lg-8">
+        <div class="card shadow-sm border-0 fatura-kagit">
+            <div class="card-body p-4">
+                <div class="d-flex justify-content-between align-items-start mb-4">
+                    <div>
+                        <div class="fs-5 fw-bold">🏥 Hastane Yönetim Sistemi</div>
+                        <div class="small text-muted">Hasta faturası</div>
+                    </div>
+                    <div class="text-end">
+                        <div class="font-monospace fw-semibold">@Model.FaturaNo</div>
+                        <div class="small text-muted">@Model.FaturaTarihi.ToString("dd.MM.yyyy")</div>
+                        <partial name="_Durum" model="Model.Durum" />
+                    </div>
+                </div>
+                <div class="mb-3">
+                    <div class="small text-muted">Hasta</div>
+                    <div class="fw-semibold">@hasta?.AdSoyad <span class="text-muted fw-normal small">· TC @hasta?.TCNo · @hasta?.SosyalGuvence</span></div>
+                </div>
+                <table class="table align-middle">
+                    <thead class="table-light"><tr><th>Hizmet</th><th>Açıklama</th><th class="text-end">Adet</th><th class="text-end">Birim fiyat</th><th class="text-end">Tutar</th></tr></thead>
+                    <tbody>
+                        @foreach (var d in detaylar)
+                        {
+                            <tr>
+                                <td><span class="badge text-bg-light border">@d.Tur</span></td>
+                                <td>@d.Aciklama</td>
+                                <td class="text-end">@d.Adet</td>
+                                <td class="text-end">@Gorunum.Para(d.BirimFiyat)</td>
+                                <td class="text-end">@Gorunum.Para(d.Tutar ?? d.Adet * d.BirimFiyat)</td>
+                            </tr>
+                        }
+                    </tbody>
+                    <tfoot>
+                        <tr><td colspan="4" class="text-end">Toplam</td><td class="text-end fw-bold">@Gorunum.Para(Model.ToplamTutar)</td></tr>
+                        <tr><td colspan="4" class="text-end text-muted">SGK payı</td><td class="text-end text-muted">− @Gorunum.Para(Model.SgkPayi)</td></tr>
+                        <tr><td colspan="4" class="text-end fw-semibold">Hasta payı</td><td class="text-end fw-bold fs-5">@Gorunum.Para(Model.HastaPayi)</td></tr>
+                    </tfoot>
+                </table>
+                @if (detaylar.Sum(d => d.Tutar ?? 0) != Model.ToplamTutar)
+                {
+                    <div class="alert alert-warning small mb-0">Not: Kalemlerin toplamı (@Gorunum.Para(detaylar.Sum(d => d.Tutar ?? 0))) fatura toplamıyla aynı değil. Örnek veride elle girilmiş olabilir.</div>
+                }
+            </div>
+        </div>
+        <div class="mt-2 d-flex gap-2 d-print-none">
+            <button class="btn btn-outline-secondary btn-sm" onclick="window.print()">🖨️ Yazdır</button>
+            <a asp-action="Index" class="btn btn-link btn-sm">← Faturalar</a>
+        </div>
+    </div>
+
+    <div class="col-lg-4 d-print-none">
+        <div class="card shadow-sm border-0 mb-3">
+            <div class="card-header bg-white fw-semibold">Ödemeler</div>
+            <ul class="list-group list-group-flush small">
+                @if (odemeler.Count == 0) { <li class="list-group-item text-muted">Ödeme yok</li> }
+                @foreach (var o in odemeler)
+                {
+                    <li class="list-group-item d-flex justify-content-between">
+                        <span>@o.OdemeTarihi.ToString("dd.MM.yyyy HH:mm") <span class="text-muted d-block">@Yontem(o.OdemeYontemi)</span></span>
+                        <span class="fw-semibold">@Gorunum.Para(o.Tutar)</span>
+                    </li>
+                }
+                <li class="list-group-item d-flex justify-content-between"><span>Ödenen</span><span class="fw-semibold">@Gorunum.Para(odenen)</span></li>
+                <li class="list-group-item d-flex justify-content-between"><span>Kalan hasta payı</span><span class="fw-bold text-@(kalan > 0 ? "danger" : "success")">@Gorunum.Para(kalan)</span></li>
+            </ul>
+            @if (odenen > Model.HastaPayi)
+            {
+                <div class="card-body small text-muted border-top">Ödenen tutar hasta payından fazla (örnek veride toplam tutar ödenmiş).</div>
+            }
+            @if (Model.Durum != "Iptal" && kalan > 0 && Yetki.Var(Tablolar.Fatura, Islem.Guncelleme))
+            {
+                <div class="card-body border-top">
+                    <form asp-action="OdemeEkle" asp-route-id="@Model.FaturaID" method="post" class="vstack gap-2">
+                        <div class="input-group">
+                            <input name="tutar" type="number" step="0.01" min="0.01" max="@kalan.ToString(System.Globalization.CultureInfo.InvariantCulture)" value="@kalan.ToString(System.Globalization.CultureInfo.InvariantCulture)" class="form-control" required />
+                            <span class="input-group-text">₺</span>
+                        </div>
+                        <select name="yontem" class="form-select">
+                            @foreach (var (deger, ad) in HastaneYonetimDB.Controllers.FaturalarController.OdemeYontemleri) { <option value="@deger">@ad</option> }
+                        </select>
+                        <button class="btn btn-success">Ödeme al</button>
+                    </form>
+                </div>
+            }
+        </div>
+        @if (Model.Durum != "Iptal" && odemeler.Count == 0 && Yetki.Var(Tablolar.Fatura, Islem.Silme))
+        {
+            <form asp-action="Iptal" asp-route-id="@Model.FaturaID" method="post" onsubmit="return confirm('Fatura iptal edilsin mi?')">
+                <button class="btn btn-outline-danger w-100">Faturayı iptal et</button>
+            </form>
+        }
+    </div>
+</div>

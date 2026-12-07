@@ -1,0 +1,171 @@
+@model Muayene
+@{
+    ViewData["Title"] = "Muayene";
+    var randevu = Veri.RandevuBul(Model.RandevuID);
+    var hasta = randevu == null ? null : Veri.HastaBul(randevu.HastaID);
+    var doktor = randevu == null ? null : Veri.DoktorBul(randevu.DoktorID);
+    var tanilar = (List<(int TaniID, string Kod, string Ad, string Tur)>)ViewBag.Tanilar;
+    var tumTanilar = (List<Tani>)ViewBag.TumTanilar;
+    var testler = (List<LabTesti>)ViewBag.Testler;
+    var recete = Veri.Receteler.FirstOrDefault(r => r.MuayeneID == Model.MuayeneID);
+    var talepler = Veri.LabTalepleri.Where(t => t.MuayeneID == Model.MuayeneID).OrderBy(t => t.TalepTarihi).ToList();
+    bool acik = Model.Durum is "Devam Ediyor" or "Bekliyor";
+    bool duzenle = acik && Yetki.Var(Tablolar.Muayene, Islem.Guncelleme);
+}
+
+<div class="row g-3">
+    <div class="col-lg-4">
+        <div class="card shadow-sm border-0 mb-3">
+            <div class="card-body">
+                <div class="d-flex justify-content-between align-items-start mb-2">
+                    <span class="small text-muted">Muayene #@Model.MuayeneID</span>
+                    <partial name="_Durum" model="Model.Durum" />
+                </div>
+                @if (hasta != null)
+                {
+                    <a asp-controller="Hastalar" asp-action="Detay" asp-route-id="@hasta.HastaID" class="h5 text-decoration-none d-block mb-0">@hasta.AdSoyad</a>
+                    <div class="small text-muted mb-2">@hasta.Yas yaşında · @(hasta.Cinsiyet == "K" ? "Kadın" : "Erkek") · Kan @(hasta.KanGrubu ?? "-")</div>
+                }
+                <ul class="list-unstyled small mb-0">
+                    <li>🩺 @doktor?.TamAd <span class="text-muted">· @(doktor == null ? "" : Veri.BolumAdi(doktor.BolumID))</span></li>
+                    <li>🕒 @Model.MuayeneTarihi.ToString("dd.MM.yyyy HH:mm")</li>
+                    @if (Model.OncekiMuayeneID is { } onceki)
+                    {
+                        <li>↩️ <a asp-action="Detay" asp-route-id="@onceki">Önceki muayene #@onceki</a></li>
+                    }
+                </ul>
+            </div>
+            @if (Yetki.Var(Tablolar.Muayene, Islem.Guncelleme))
+            {
+                <div class="card-footer bg-white d-flex gap-2">
+                    @if (acik)
+                    {
+                        <form asp-action="DurumDegistir" asp-route-id="@Model.MuayeneID" method="post" class="flex-fill">
+                            <button name="durum" value="Tamamlandi" class="btn btn-success w-100">✓ Tamamla</button>
+                        </form>
+                        <form asp-action="DurumDegistir" asp-route-id="@Model.MuayeneID" method="post" onsubmit="return confirm('Muayene iptal edilsin mi?')">
+                            <button name="durum" value="Iptal Edildi" class="btn btn-outline-secondary">İptal</button>
+                        </form>
+                    }
+                    else
+                    {
+                        <form asp-action="DurumDegistir" asp-route-id="@Model.MuayeneID" method="post" class="flex-fill">
+                            <button name="durum" value="Devam Ediyor" class="btn btn-outline-primary w-100">Yeniden aç</button>
+                        </form>
+                    }
+                </div>
+            }
+        </div>
+
+        <div class="card shadow-sm border-0">
+            <div class="card-header bg-white fw-semibold">🩺 Tanılar</div>
+            <ul class="list-group list-group-flush">
+                @if (tanilar.Count == 0) { <li class="list-group-item small text-muted">Henüz tanı yok</li> }
+                @foreach (var t in tanilar)
+                {
+                    <li class="list-group-item d-flex justify-content-between align-items-center">
+                        <span><span class="badge text-bg-primary">@t.Kod</span> @t.Ad <span class="small text-muted d-block">@t.Tur</span></span>
+                        @if (duzenle)
+                        {
+                            <form asp-action="TaniSil" asp-route-id="@Model.MuayeneID" method="post">
+                                <input type="hidden" name="taniId" value="@t.TaniID" />
+                                <button class="btn btn-sm btn-link text-danger" title="Kaldır">✕</button>
+                            </form>
+                        }
+                    </li>
+                }
+            </ul>
+            @if (duzenle)
+            {
+                <div class="card-body border-top">
+                    <form asp-action="TaniEkle" asp-route-id="@Model.MuayeneID" method="post" class="vstack gap-2">
+                        <select name="taniId" class="form-select form-select-sm" required>
+                            <option value="">Tanı seçin...</option>
+                            @foreach (var t in tumTanilar) { <option value="@t.TaniID">@t.TaniKodu · @t.TaniAdi</option> }
+                        </select>
+                        <div class="d-flex gap-2">
+                            <select name="taniTuru" class="form-select form-select-sm">
+                                @foreach (var tur in HastaneYonetimDB.Controllers.MuayenelerController.TaniTurleri) { <option>@tur</option> }
+                            </select>
+                            <button class="btn btn-sm btn-primary text-nowrap">+ Ekle</button>
+                        </div>
+                    </form>
+                </div>
+            }
+        </div>
+    </div>
+
+    <div class="col-lg-8">
+        <div class="card shadow-sm border-0 mb-3">
+            <div class="card-header bg-white fw-semibold">Şikayet ve bulgular</div>
+            <div class="card-body">
+                <form asp-action="Kaydet" asp-route-id="@Model.MuayeneID" method="post">
+                    <div class="mb-3">
+                        <label class="form-label small text-muted">Şikayet</label>
+                        <textarea name="sikayet" class="form-control" rows="2" maxlength="1000" readonly="@(!duzenle)">@Model.Sikayet</textarea>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label small text-muted">Bulgular</label>
+                        <textarea name="bulgular" class="form-control" rows="4" readonly="@(!duzenle)">@Model.Bulgular</textarea>
+                    </div>
+                    @if (duzenle) { <button class="btn btn-primary">Kaydet</button> }
+                </form>
+            </div>
+        </div>
+
+        <div class="row g-3">
+            <div class="col-md-6">
+                <div class="card shadow-sm border-0 h-100">
+                    <div class="card-header bg-white fw-semibold">💊 Reçete</div>
+                    <div class="card-body">
+                        @if (recete != null)
+                        {
+                            <div class="d-flex justify-content-between mb-2">
+                                <span class="font-monospace fw-semibold">@recete.ReceteNo</span>
+                                <span class="badge text-bg-light border">@recete.ReceteTuru</span>
+                            </div>
+                            <ul class="small ps-3 mb-0">
+                                @foreach (var i in recete.Ilaclar) { <li>@i.IlacAdi · @i.Doz, günde @i.GunlukKullanim × @i.KullanimGunu gün</li> }
+                            </ul>
+                        }
+                        else if (acik && Yetki.Var(Tablolar.Recete, Islem.Ekleme))
+                        {
+                            <p class="small text-muted">Bu muayeneye henüz reçete yazılmadı.</p>
+                            <a asp-controller="Receteler" asp-action="Yeni" asp-route-muayeneId="@Model.MuayeneID" class="btn btn-outline-primary">+ Reçete yaz</a>
+                        }
+                        else { <p class="small text-muted mb-0">Reçete yok.</p> }
+                    </div>
+                </div>
+            </div>
+            <div class="col-md-6">
+                <div class="card shadow-sm border-0 h-100">
+                    <div class="card-header bg-white fw-semibold">🧪 Tahliller</div>
+                    <ul class="list-group list-group-flush small">
+                        @if (talepler.Count == 0) { <li class="list-group-item text-muted">Tahlil istenmedi</li> }
+                        @foreach (var t in talepler)
+                        {
+                            <li class="list-group-item d-flex justify-content-between align-items-center">
+                                <span>@Veri.LabTestleri.FirstOrDefault(x => x.TestID == t.TestID)?.TestAdi
+                                    @if (t.SonucDegeri != null) { <span class="d-block text-muted">Sonuç: @t.SonucDegeri</span> }</span>
+                                <partial name="_Durum" model="t.Durum" />
+                            </li>
+                        }
+                    </ul>
+                    @if (acik && Yetki.Var(Tablolar.LabTalebi, Islem.Ekleme))
+                    {
+                        <div class="card-body border-top">
+                            <form asp-controller="Laboratuvar" asp-action="TalepEkle" method="post" class="d-flex gap-2">
+                                <input type="hidden" name="muayeneId" value="@Model.MuayeneID" />
+                                <select name="testId" class="form-select form-select-sm" required>
+                                    <option value="">Test seçin...</option>
+                                    @foreach (var t in testler) { <option value="@t.TestID">@t.TestAdi</option> }
+                                </select>
+                                <button class="btn btn-sm btn-primary text-nowrap">+ İste</button>
+                            </form>
+                        </div>
+                    }
+                </div>
+            </div>
+        </div>
+    </div>
+</div>

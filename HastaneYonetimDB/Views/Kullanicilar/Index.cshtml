@@ -1,0 +1,63 @@
+@model List<HastaneYonetimDB.Controllers.KullanicilarController.Satir>
+@{
+    ViewData["Title"] = "Kullanıcılar ve Yetkiler";
+    var kurulum = ViewBag.Kurulum as bool? ?? false;
+}
+
+@if (kurulum)
+{
+    <div class="alert alert-warning">
+        <b>İlk kurulum modu.</b> Veritabanında aktif yönetici (Admin) hesabı yok, geçici <code>admin</code> hesabıyla girdiniz.
+        Önce kendiniz için <b>Admin</b> rolünde bir hesap oluşturun. Oluşturduğunuz an geçici hesap kapanır ve yeni hesabınızla giriş yaparsınız.
+    </div>
+}
+
+<div class="d-flex justify-content-between align-items-center mb-3">
+    <p class="text-muted mb-0 small">Her kullanıcı bir personele bağlıdır. Yönetici tüm sayfalara erişir; diğer kullanıcıların erişimi tablo bazında belirlenir.</p>
+    <a asp-action="Yeni" class="btn btn-primary">+ Yeni Kullanıcı</a>
+</div>
+
+<div class="card shadow-sm border-0">
+    <div class="card-body p-0">
+        <table class="table table-hover align-middle mb-0">
+            <thead class="table-light">
+                <tr><th>Kullanıcı</th><th>Personel</th><th>Rol</th><th>Yetki</th><th>Son giriş</th><th>Durum</th><th class="text-end">İşlemler</th></tr>
+            </thead>
+            <tbody>
+                @if (Model.Count == 0)
+                {
+                    <tr><td colspan="7" class="text-center text-muted py-4">Henüz kullanıcı yok (KULLANICI tablosu boş).</td></tr>
+                }
+                @foreach (var s in Model)
+                {
+                    <tr class="@(s.K.AktifMi ? "" : "text-muted")">
+                        <td class="fw-semibold">@s.K.KullaniciAdi</td>
+                        <td>@s.AdSoyad <div class="small text-muted">@s.Gorev</div></td>
+                        <td><span class="badge text-bg-light border">@s.RolAdi</span></td>
+                        <td class="small">@(s.RolAdi == "Admin" ? "Tümü" : s.YetkiSayisi + " tablo")</td>
+                        <td class="small">@(s.K.SonGirisTarihi?.ToString("dd.MM.yyyy HH:mm") ?? "—")</td>
+                        <td>@if (s.K.AktifMi) { <span class="badge text-bg-success">Aktif</span> } else { <span class="badge text-bg-secondary">Pasif</span> }</td>
+                        <td class="text-end text-nowrap">
+                            @if (s.RolAdi != "Admin")
+                            {
+                                <a asp-action="Yetkiler" asp-route-id="@s.K.KullaniciID" class="btn btn-sm btn-outline-primary">Yetkiler</a>
+                            }
+                            <button class="btn btn-sm btn-outline-secondary" type="button" data-bs-toggle="collapse" data-bs-target="#sifre-@s.K.KullaniciID">Şifre</button>
+                            <form asp-action="AktifDegistir" asp-route-id="@s.K.KullaniciID" method="post" class="d-inline">
+                                <button class="btn btn-sm @(s.K.AktifMi ? "btn-outline-danger" : "btn-outline-success")">@(s.K.AktifMi ? "Pasife al" : "Aktif et")</button>
+                            </form>
+                        </td>
+                    </tr>
+                    <tr class="collapse" id="sifre-@s.K.KullaniciID">
+                        <td colspan="7" class="bg-light">
+                            <form asp-action="SifreSifirla" asp-route-id="@s.K.KullaniciID" method="post" class="d-flex gap-2 justify-content-end">
+                                <input type="password" name="yeniSifre" class="form-control form-control-sm" style="max-width:260px" placeholder="Yeni şifre (en az 8, harf + rakam)" required />
+                                <button class="btn btn-sm btn-primary">Şifreyi değiştir</button>
+                            </form>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+</div>

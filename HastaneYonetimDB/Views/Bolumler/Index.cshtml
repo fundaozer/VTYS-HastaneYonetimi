@@ -1,0 +1,35 @@
+@model List<HastaneYonetimDB.Controllers.BolumlerController.Satir>
+@{
+    ViewData["Title"] = "Bölümler";
+}
+
+<div class="row g-3">
+    @foreach (var s in Model)
+    {
+        <div class="col-md-6 col-xl-4">
+            <div class="card shadow-sm border-0 h-100 stat-card">
+                <div class="card-body">
+                    <div class="d-flex justify-content-between align-items-start">
+                        <h2 class="h6 fw-bold mb-1">@s.B.BolumAdi</h2>
+                        @if (s.B.AktifMi) { <span class="badge text-bg-success">Aktif</span> } else { <span class="badge text-bg-secondary">Pasif</span> }
+                    </div>
+                    <p class="small text-muted mb-3">@(s.B.Aciklama ?? "—")</p>
+                    <div class="d-flex gap-4 mb-2">
+                        <div><div class="fs-4 fw-bold">@s.Doktor</div><div class="small text-muted">Doktor</div></div>
+                        <div><div class="fs-4 fw-bold">@s.Personel</div><div class="small text-muted">Personel</div></div>
+                    </div>
+                    <div class="small text-muted">
+                        @if (s.B.KatNo != null) { <span class="me-3">🏢 @s.B.KatNo. kat</span> }
+                        @if (!string.IsNullOrEmpty(s.B.Telefon)) { <span>📞 @s.B.Telefon</span> }
+                    </div>
+                </div>
+                @if (Yetki.Var(Tablolar.Personel))
+                {
+                    <div class="card-footer bg-white border-0 pt-0">
+                        <a asp-controller="Personel" asp-action="Index" asp-route-bolumId="@s.B.BolumID" class="small text-decoration-none">Personeli gör →</a>
+                    </div>
+                }
+            </div>
+        </div>
+    }
+</div>

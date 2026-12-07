@@ -1,0 +1,67 @@
+@model List<KullaniciYetki>
+@{
+    var k = (HastaneYonetimDB.Controllers.KullanicilarController.Satir)ViewBag.Kullanici;
+    ViewData["Title"] = "Yetkiler · " + k.K.KullaniciAdi;
+    var islemler = new[] { ("Okuma", "Okuma"), ("Ekleme", "Ekleme"), ("Guncelleme", "Güncelleme"), ("Silme", "Silme") };
+    bool Isaretli(string tablo, string islem)
+    {
+        var y = Model.FirstOrDefault(x => string.Equals(x.TabloAdi, tablo, StringComparison.OrdinalIgnoreCase));
+        return y != null && islem switch { "Okuma" => y.Okuma, "Ekleme" => y.Ekleme, "Guncelleme" => y.Guncelleme, _ => y.Silme };
+    }
+}
+
+<div class="card shadow-sm border-0" style="max-width: 820px">
+    <div class="card-body p-4">
+        <div class="d-flex align-items-center gap-3 mb-3">
+            <span class="avatar avatar-lg">@k.AdSoyad[0]</span>
+            <div>
+                <div class="fw-semibold">@k.AdSoyad <span class="badge text-bg-light border ms-1">@k.RolAdi</span></div>
+                <div class="small text-muted">@k.Gorev · kullanıcı adı: @k.K.KullaniciAdi</div>
+            </div>
+        </div>
+        <p class="small text-muted">Her satır bir veritabanı tablosu. Ekleme, güncelleme veya silme işaretlenirse okuma da otomatik verilir.
+            Okuma yetkisi olmayan sayfa menüde görünmez.</p>
+
+        <form asp-action="Yetkiler" asp-route-id="@k.K.KullaniciID" method="post">
+            <table class="table align-middle">
+                <thead class="table-light">
+                    <tr>
+                        <th>Sayfa <span class="small text-muted fw-normal">(tablo)</span></th>
+                        @foreach (var (_, ad) in islemler) { <th class="text-center">@ad</th> }
+                        <th class="text-center">Tümü</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var (tablo, ad) in Tablolar.Hepsi)
+                    {
+                        <tr>
+                            <td>@ad <span class="small text-muted">@tablo</span></td>
+                            @foreach (var (islem, _) in islemler)
+                            {
+                                <td class="text-center">
+                                    <input class="form-check-input yetki" type="checkbox" name="secili" value="@tablo:@islem" data-tablo="@tablo" checked="@Isaretli(tablo, islem)" />
+                                </td>
+                            }
+                            <td class="text-center"><input class="form-check-input satir-tumu" type="checkbox" data-tablo="@tablo" /></td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+            <div class="d-flex gap-2">
+                <button class="btn btn-primary px-4">Kaydet</button>
+                <a asp-action="Index" class="btn btn-outline-secondary">Vazgeç</a>
+            </div>
+        </form>
+    </div>
+</div>
+
+@section Scripts {
+    <script>
+        // "Tümü" kutusu: satırdaki 4 kutuyu birlikte işaretler
+        document.querySelectorAll('.satir-tumu').forEach(t => {
+            const kutular = [...document.querySelectorAll(`.yetki[data-tablo="${t.dataset.tablo}"]`)];
+            t.checked = kutular.every(k => k.checked);
+            t.addEventListener('change', () => kutular.forEach(k => k.checked = t.checked));
+        });
+    </script>
+}
