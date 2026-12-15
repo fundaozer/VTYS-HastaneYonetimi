@@ -43,5 +43,12 @@ dotnet run
 ## Sayfalar
 
 Hastalar, Randevular, Muayeneler (tanı), Reçeteler, Laboratuvar, Yatışlar, Faturalar (ödeme),
-Doktorlar, Ameliyatlar, Personel, Bölümler, İlaçlar, Tanılar, Raporlar (CSV), Kullanıcılar ve Yetkiler,
+Doktorlar, Ameliyatlar, Personel, Bölümler, İlaçlar, Tanılar, Raporlar (Excel/PDF/CSV), Kullanıcılar ve Yetkiler,
 Veri Aktarımı (CSV dışa/içe), Yedekleme (BACKUP/RESTORE).
+
+## Raporlar
+
+- Her rapor ekranda listelenir ve o anki hali **Excel (.xlsx)**, **PDF** veya **CSV** olarak indirilebilir
+  (ClosedXML ve QuestPDF paketleri; `dotnet restore` ile gelir).
+- **Ad / Soyad ile arama raporu** stored procedure ile çalışır: `sp_HastaAra` ve `sp_DoktorRandevuAra`.
+  Veritabanında yoksa `SQL/2_rapor_prosedurleri.sql` betiğini bir kez çalıştırın (`CREATE OR ALTER`, veriyi değiştirmez).

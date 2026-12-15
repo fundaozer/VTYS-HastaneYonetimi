@@ -6,7 +6,18 @@
     var toplamRandevu = Math.Max(1, Model.RandevuDurumlari.Sum(x => x.Sayi));
     var bolum = Model.Tablolar["bolum"];
     var enCok = Math.Max(1, bolum.Satirlar.Max(s => (int)s[1]!));
-    string Hucre(object? d) => d switch { decimal m => Gorunum.Para(m), _ => d?.ToString() ?? "" };
+    string Hucre(object? d) => d switch { decimal m => Gorunum.Para(m), _ => HastaneYonetimDB.Services.RaporDosyasi.Metin(d) };
+    // Her raporun başlığında: ekrandaki raporu Excel, PDF veya CSV olarak kaydet (ödev 4d)
+    void Indir(string rapor)
+    {
+        <span class="small d-print-none text-nowrap">
+            ⬇
+            @foreach (var (bicim, yazi) in new[] { ("xlsx", "Excel"), ("pdf", "PDF"), ("csv", "CSV") })
+            {
+                <a href="@Url.Action("Indir", new { rapor, bicim, aralik.baslangic, aralik.bitis })" class="ms-1">@yazi</a>
+            }
+        </span>
+    }
 }
 
 <form method="get" class="card shadow-sm border-0 mb-3 d-print-none">
@@ -19,6 +30,53 @@
         <button type="button" class="btn btn-outline-secondary ms-auto" onclick="window.print()">🖨️ Yazdır</button>
     </div>
 </form>
+@* Ödev 4c: metin kutusuna girilen Ad/Soyad ile stored procedure raporu (sp_HastaAra, sp_DoktorRandevuAra) *@
+<div class="card shadow-sm border-0 mb-3">
+    <div class="card-header bg-white fw-semibold">🔎 Ad / Soyad ile arama raporu <span class="small text-muted fw-normal">(stored procedure)</span></div>
+    <div class="card-body">
+        <form method="get" class="d-flex flex-wrap gap-2 align-items-end d-print-none">
+            <input type="hidden" name="baslangic" value="@aralik.baslangic" />
+            <input type="hidden" name="bitis" value="@aralik.bitis" />
+            <div>
+                <label class="form-label small text-muted mb-1">Rapor</label>
+                <select name="tur" class="form-select">
+                    <option value="hasta-ara" selected="@(Model.AramaTuru == "hasta-ara")">Hasta arama (sp_HastaAra)</option>
+                    <option value="doktor-ara" selected="@(Model.AramaTuru == "doktor-ara")">Doktora göre randevular (sp_DoktorRandevuAra)</option>
+                </select>
+            </div>
+            <div><label class="form-label small text-muted mb-1">Ad</label><input name="ad" value="@Model.Ad" class="form-control" placeholder="ör. Ahmet" /></div>
+            <div><label class="form-label small text-muted mb-1">Soyad</label><input name="soyad" value="@Model.Soyad" class="form-control" placeholder="ör. Kara" /></div>
+            <button class="btn btn-primary">Ara</button>
+        </form>
+        <div class="small text-muted mt-2 d-print-none">Yalnız ad, yalnız soyad ya da ikisi birlikte aranabilir; boş bırakılırsa tüm kayıtlar listelenir. Doktor raporu üstteki tarih aralığını kullanır.</div>
+    </div>
+    @if (Model.Arama is { } ar)
+    {
+        <div class="card-header bg-white border-top d-flex justify-content-between">
+            <span class="fw-semibold">@ar.Baslik <span class="badge text-bg-secondary">@ar.Satirlar.Count kayıt</span></span>
+            <span class="small d-print-none text-nowrap">
+                ⬇
+                @foreach (var (bicim, yazi) in new[] { ("xlsx", "Excel"), ("pdf", "PDF"), ("csv", "CSV") })
+                {
+                    <a href="@Url.Action("AramaIndir", new { tur = Model.AramaTuru, ad = Model.Ad, soyad = Model.Soyad, aralik.baslangic, aralik.bitis, bicim })" class="ms-1">@yazi</a>
+                }
+            </span>
+        </div>
+        <div class="card-body p-0 table-responsive">
+            <table class="table table-sm align-middle mb-0">
+                <thead class="table-light"><tr>@foreach (var c in ar.Sutunlar) { <th>@c</th> }</tr></thead>
+                <tbody>
+                    @if (ar.Satirlar.Count == 0) { <tr><td colspan="@ar.Sutunlar.Length" class="text-center text-muted py-3 small">Aramaya uyan kayıt yok</td></tr> }
+                    @foreach (var sa in ar.Satirlar)
+                    {
+                        <tr>@foreach (var d in sa) { <td class="@(d is int ? "text-end" : "")">@Hucre(d)</td> }</tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+</div>
+
 <p class="small text-muted d-none d-print-block">Dönem: @Model.Baslangic.ToString("dd.MM.yyyy") – @Model.Bitis.ToString("dd.MM.yyyy")</p>
 
 <div class="row g-3 mb-3">
@@ -40,7 +98,7 @@
         <div class="card shadow-sm border-0 h-100">
             <div class="card-header bg-white fw-semibold d-flex justify-content-between">
                 <span>@bolum.Baslik</span>
-                <a asp-action="Indir" asp-route-rapor="bolum" asp-all-route-data="@(new Dictionary<string, string> { ["baslangic"] = aralik.baslangic, ["bitis"] = aralik.bitis })" class="small d-print-none">⬇ CSV</a>
+                @{ Indir("bolum"); }
             </div>
             <div class="card-body">
                 @foreach (var s in bolum.Satirlar)
@@ -92,7 +150,7 @@
             <div class="card shadow-sm border-0 h-100">
                 <div class="card-header bg-white fw-semibold d-flex justify-content-between">
                     <span>@t.Baslik</span>
-                    <a asp-action="Indir" asp-route-rapor="@anahtar" asp-all-route-data="@(new Dictionary<string, string> { ["baslangic"] = aralik.baslangic, ["bitis"] = aralik.bitis })" class="small d-print-none">⬇ CSV</a>
+                    @{ Indir(anahtar); }
                 </div>
                 <div class="card-body p-0">
                     <table class="table table-sm align-middle mb-0">
