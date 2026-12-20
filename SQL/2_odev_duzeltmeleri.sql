@@ -6,7 +6,7 @@
    çalıştırmak zararsızdır (CREATE OR ALTER, koşullu UPDATE).
 
    1) Ödeme durumu hasta payına göre hesaplanır (SGK'lı fatura "Odendi" olabilsin);
-      örnek faturalar SGK %90 / hasta %10, SGK'sızda hasta %100 kuralına çevrilir
+      örnek faturalar SGK'lıda SGK %100, SGK'sızda hasta %100 kuralına çevrilir
    2) INSTEAD OF trigger: HASTA silinmez, pasife alınır (ödev 4b)
    3) Reçete numarası tek biçim: RCT + yıl + 3 hane (fatura FTR2026001 ile aynı)
    4) Tanı kodları ICD-10 kodlarına çevrilir
@@ -83,37 +83,27 @@ OUTER APPLY (SELECT SUM(Tutar) AS Odenen FROM ODEME WHERE FaturaID = f.FaturaID)
 GO
 
 /* Örnek veriyi fatura kuralına uydur:
-   - SGK'lı hasta: masrafın %90'ını SGK, %10'unu (katılım payı) hasta öder
-     (uygulamadaki FaturalarController.SgkVarsayilanOrani ile aynı)
+   - SGK'lı hasta: masrafın tamamını SGK öder, hasta payı 0
+     (uygulamadaki FaturalarController.SgkVarsayilanOrani = 100 ile aynı)
    - SGK'sı olmayan hasta (Özel Sigorta / Yok): masrafın tamamını hasta öder
-   Örnek verideki ödemeler SGK payını da içeriyordu (ödenen > hasta payı). Ödemeler
-   aynı oranda hasta payına küçültülür: tamamı ödenmiş fatura tamamı ödenmiş,
-   yarısı ödenmiş fatura yarısı ödenmiş kalır.
-   Yalnız bu eski biçimde veri varsa çalışır; ikinci çalıştırmada bir şey değişmez. */
-IF EXISTS (SELECT 1 FROM FATURA f
-           WHERE (SELECT SUM(Tutar) FROM ODEME o WHERE o.FaturaID = f.FaturaID) > f.HastaPayi)
+   Örnek veride SGK'lı faturalara hastadan ödeme alınmış görünüyordu; bu ödemeler
+   silinir (hastanın borcu yok). SGK'sız faturaların ödemeleri olduğu gibi kalır.
+   Yalnız kurala uymayan fatura varsa çalışır; ikinci çalıştırmada bir şey değişmez. */
+IF EXISTS (SELECT 1 FROM FATURA f JOIN HASTA h ON h.HastaID = f.HastaID
+           WHERE f.Durum <> 'Iptal'
+             AND f.SgkPayi <> CASE WHEN h.SosyalGuvence = 'SGK' THEN f.ToplamTutar ELSE 0 END)
 BEGIN
-    -- Her faturada ödenen / toplam oranı (örnek veride ödemeler toplam tutar üzerinden)
-    SELECT f.FaturaID, ISNULL(SUM(o.Tutar), 0) / NULLIF(f.ToplamTutar, 0) AS OdenenOran
-    INTO #oran
-    FROM FATURA f LEFT JOIN ODEME o ON o.FaturaID = f.FaturaID
-    GROUP BY f.FaturaID, f.ToplamTutar;
+    DELETE o
+    FROM ODEME o
+    JOIN FATURA f ON f.FaturaID = o.FaturaID
+    JOIN HASTA h ON h.HastaID = f.HastaID
+    WHERE h.SosyalGuvence = 'SGK' AND f.Durum <> 'Iptal';
 
     UPDATE f
-    SET SgkPayi   = CASE WHEN h.SosyalGuvence = 'SGK' THEN ROUND(f.ToplamTutar * 0.90, 2) ELSE 0 END,
-        HastaPayi = f.ToplamTutar - CASE WHEN h.SosyalGuvence = 'SGK' THEN ROUND(f.ToplamTutar * 0.90, 2) ELSE 0 END
+    SET SgkPayi   = CASE WHEN h.SosyalGuvence = 'SGK' THEN f.ToplamTutar ELSE 0 END,
+        HastaPayi = CASE WHEN h.SosyalGuvence = 'SGK' THEN 0 ELSE f.ToplamTutar END
     FROM FATURA f JOIN HASTA h ON h.HastaID = f.HastaID
     WHERE f.Durum <> 'Iptal';
-
-    -- Ödemeyi, faturanın eskiden ödenmiş oranı kadar hasta payına çevir
-    UPDATE o
-    SET Tutar = ROUND(o.Tutar * f.HastaPayi / f.ToplamTutar, 2)
-    FROM ODEME o JOIN FATURA f ON f.FaturaID = o.FaturaID
-    WHERE f.ToplamTutar > 0
-      AND (SELECT SUM(Tutar) FROM ODEME x WHERE x.FaturaID = f.FaturaID) > 0
-      AND f.FaturaID IN (SELECT FaturaID FROM #oran WHERE OdenenOran > 0);
-
-    DROP TABLE #oran;
 END;
 GO
 

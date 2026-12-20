@@ -11,9 +11,9 @@ namespace HastaneYonetimDB.Controllers;
 [Yetki(Tablolar.Fatura)]
 public class FaturalarController(HastaneDbContext db, HastaneVeri veri) : Controller
 {
-    // SGK'lı hastada masrafın çoğunu SGK karşılar, kalan katılım payını hasta öder.
-    // Oran fatura ekranında hizmete göre değiştirilebilir (ör. tamamı karşılanan hizmette 100).
-    public const int SgkVarsayilanOrani = 90;
+    // SGK'lı hastanın masrafını SGK karşılar; SGK'sı olmayan hasta tamamını öder.
+    // Oran fatura ekranında hizmete göre düşürülebilir (ör. hastadan katılım payı alınacaksa).
+    public const int SgkVarsayilanOrani = 100;
 
     public static readonly (string Deger, string Ad)[] OdemeYontemleri =
         { ("Nakit", "Nakit"), ("KrediKarti", "Kredi kartı"), ("BankaKarti", "Banka kartı"), ("Havale", "Havale") };
@@ -78,7 +78,9 @@ public class FaturalarController(HastaneDbContext db, HastaneVeri veri) : Contro
         var fatura = new Fatura
         {
             HastaID = hastaId, FaturaNo = SiradakiNo(), FaturaTarihi = DateOnly.FromDateTime(DateTime.Today),
-            Durum = "Bekliyor", ToplamTutar = toplam, SgkPayi = sgk, HastaPayi = toplam - sgk, // CHECK: Toplam = SGK + Hasta
+            // Hasta payı yoksa (tamamı SGK) hastanın borcu da yoktur: fatura doğrudan Ödendi
+            Durum = toplam - sgk == 0 ? "Odendi" : "Bekliyor",
+            ToplamTutar = toplam, SgkPayi = sgk, HastaPayi = toplam - sgk, // CHECK: Toplam = SGK + Hasta
         };
         db.Faturalar.Add(fatura);
         db.SaveChanges();
