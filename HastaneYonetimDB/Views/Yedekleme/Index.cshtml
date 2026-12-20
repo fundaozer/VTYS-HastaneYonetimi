@@ -12,7 +12,7 @@
                 <p class="small text-muted">Veritabanının (<b>@vt</b>) tam yedeği SQL Server'ın yedek klasörüne <code>.bak</code> dosyası olarak alınır.</p>
                 <form asp-action="Al" method="post" class="vstack gap-2">
                     <input name="aciklama" class="form-control" placeholder="Açıklama (ör. Sunum öncesi)" maxlength="120" />
-                    <button class="btn btn-primary">Şimdi yedek al</button>
+                    <button class="btn btn-primary">💾 Yedekle</button>
                 </form>
             </div>
             <div class="card-footer bg-white small text-muted">Klasör: <code class="text-break">@ViewBag.Klasor</code></div>
@@ -37,7 +37,7 @@
                                 <td>@y.Ad <div class="small text-muted text-break">@y.Dosya</div></td>
                                 <td class="text-end text-nowrap">@y.BoyutMB.ToString("0.##", HastaneYonetimDB.Services.Csv.Tr) MB</td>
                                 <td class="text-end">
-                                    <button class="btn btn-sm btn-outline-danger" type="button" data-bs-toggle="collapse" data-bs-target="#geri-@y.SetID">Geri yükle</button>
+                                    <button class="btn btn-sm btn-outline-danger" type="button" data-bs-toggle="collapse" data-bs-target="#geri-@y.SetID">↩ Yedekten Dön</button>
                                 </td>
                             </tr>
                             <tr class="collapse" id="geri-@y.SetID">
@@ -46,7 +46,7 @@
                                         <input type="hidden" name="setId" value="@y.SetID" />
                                         <span class="small">Onaylamak için veritabanı adını yazın: <b>@vt</b></span>
                                         <input name="onay" class="form-control form-control-sm" style="max-width:220px" autocomplete="off" required />
-                                        <button class="btn btn-sm btn-danger">Geri yükle</button>
+                                        <button class="btn btn-sm btn-danger">Yedekten Dön</button>
                                     </form>
                                 </td>
                             </tr>

@@ -1,6 +1,7 @@
 using HastaneYonetimDB.Data;
 using HastaneYonetimDB.Services;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 
 namespace HastaneYonetimDB.Controllers;
@@ -19,18 +20,91 @@ public class RaporlarController(HastaneDbContext db, HastaneVeri veri) : Control
         public decimal FaturaToplami, Tahsilat;
         public List<(string Durum, int Sayi)> RandevuDurumlari = new();
         public Dictionary<string, Tablo> Tablolar = new();
+        // Ad/Soyad ile arama (stored procedure) raporu
+        public string AramaTuru = "hasta-ara";
+        public string? Ad, Soyad;
+        public Tablo? Arama;
     }
 
-    public IActionResult Index(DateOnly? baslangic, DateOnly? bitis) => View(Hesapla(baslangic, bitis));
+    public IActionResult Index(DateOnly? baslangic, DateOnly? bitis, string? tur, string? ad, string? soyad)
+    {
+        var m = Hesapla(baslangic, bitis);
+        m.AramaTuru = tur == "doktor-ara" ? "doktor-ara" : "hasta-ara";
+        m.Ad = ad?.Trim(); m.Soyad = soyad?.Trim();
+        if (tur != null) m.Arama = Ara(m.AramaTuru, m.Ad, m.Soyad, m.Baslangic, m.Bitis);
+        return View(m);
+    }
 
-    // GET /Raporlar/Indir?rapor=gelir → CSV
-    public IActionResult Indir(string rapor, DateOnly? baslangic, DateOnly? bitis)
+    // GET /Raporlar/AramaIndir?tur=hasta-ara&ad=Ali&bicim=pdf → SP raporunu dosyaya kaydet
+    public IActionResult AramaIndir(string tur, string? ad, string? soyad, DateOnly? baslangic, DateOnly? bitis, string bicim = "xlsx")
+    {
+        var m = Hesapla(baslangic, bitis);
+        tur = tur == "doktor-ara" ? "doktor-ara" : "hasta-ara";
+        var t = Ara(tur, ad?.Trim(), soyad?.Trim(), m.Baslangic, m.Bitis);
+        var kriter = $"Arama: Ad = \"{ad}\", Soyad = \"{soyad}\"" + (tur == "doktor-ara" ? $" · Dönem: {m.Baslangic:dd.MM.yyyy} – {m.Bitis:dd.MM.yyyy}" : "");
+        return Dosya(t, kriter, $"rapor_{tur}_{DateTime.Now:yyyyMMdd-HHmm}", bicim);
+    }
+
+    // Ödev 4c: Ad/Soyad aramalı raporlar stored procedure ile (SQL/2_rapor_prosedurleri.sql)
+    private Tablo Ara(string tur, string? ad, string? soyad, DateOnly baslangic, DateOnly bitis)
+    {
+        var (sp, baslik, sutunlar) = tur == "doktor-ara"
+            ? ("sp_DoktorRandevuAra", "Doktora göre randevular",
+               new[] { "Doktor", "Bölüm", "Tarih", "Saat", "Hasta", "TC No", "Tür", "Durum" })
+            : ("sp_HastaAra", "Hasta arama",
+               new[] { "No", "TC No", "Ad", "Soyad", "Yaş", "Telefon", "Sosyal güvence", "Randevu", "Muayene", "Son randevu", "Aktif" });
+
+        var satirlar = new List<object?[]>();
+        var baglanti = db.Database.GetDbConnection();
+        var acikti = baglanti.State == System.Data.ConnectionState.Open;
+        if (!acikti) baglanti.Open();
+        try
+        {
+            using var komut = baglanti.CreateCommand();
+            komut.CommandText = sp;
+            komut.CommandType = System.Data.CommandType.StoredProcedure;
+            komut.Parameters.Add(new SqlParameter("@Ad", (object?)NullIse(ad) ?? DBNull.Value));
+            komut.Parameters.Add(new SqlParameter("@Soyad", (object?)NullIse(soyad) ?? DBNull.Value));
+            if (sp == "sp_DoktorRandevuAra")
+            {
+                komut.Parameters.Add(new SqlParameter("@Baslangic", baslangic.ToDateTime(TimeOnly.MinValue)));
+                komut.Parameters.Add(new SqlParameter("@Bitis", bitis.ToDateTime(TimeOnly.MinValue)));
+            }
+            using var okuyucu = komut.ExecuteReader();
+            while (okuyucu.Read())
+            {
+                var satir = new object?[okuyucu.FieldCount];
+                for (int i = 0; i < satir.Length; i++)
+                    satir[i] = okuyucu.IsDBNull(i) ? null : okuyucu.GetValue(i) switch
+                    {
+                        string d when d == "Planlandi" || d == "Tamamlandi" || d == "Iptal" || d == "Gelmedi" => Gorunum.Durum(d).Yazi,
+                        var d => d,
+                    };
+                satirlar.Add(satir);
+            }
+        }
+        finally { if (!acikti) baglanti.Close(); }
+        return new Tablo(tur, baslik, sutunlar, satirlar);
+    }
+
+    private static string? NullIse(string? s) => string.IsNullOrWhiteSpace(s) ? null : s.Trim();
+
+    // GET /Raporlar/Indir?rapor=gelir&bicim=xlsx → ekrandaki rapor CSV, Excel (.xlsx) veya PDF olarak
+    public IActionResult Indir(string rapor, DateOnly? baslangic, DateOnly? bitis, string bicim = "csv")
     {
         var m = Hesapla(baslangic, bitis);
         if (!m.Tablolar.TryGetValue(rapor, out var t)) return NotFound();
-        var dosya = $"rapor_{t.Ad}_{m.Baslangic:yyyyMMdd}-{m.Bitis:yyyyMMdd}.csv";
-        return File(Csv.Olustur(t.Sutunlar, t.Satirlar), "text/csv; charset=utf-8", dosya);
+        return Dosya(t, $"Dönem: {m.Baslangic:dd.MM.yyyy} – {m.Bitis:dd.MM.yyyy}", $"rapor_{t.Ad}_{m.Baslangic:yyyyMMdd}-{m.Bitis:yyyyMMdd}", bicim);
     }
+
+    // Rapor tablosunu istenen biçimde dosya olarak döndürür
+    private IActionResult Dosya(Tablo t, string altBaslik, string ad, string bicim) => bicim switch
+    {
+        "xlsx" => File(RaporDosyasi.Excel(t.Baslik, altBaslik, t.Sutunlar, t.Satirlar),
+                       "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", ad + ".xlsx"),
+        "pdf" => File(RaporDosyasi.Pdf(t.Baslik, altBaslik, t.Sutunlar, t.Satirlar), "application/pdf", ad + ".pdf"),
+        _ => File(Csv.Olustur(t.Sutunlar, t.Satirlar), "text/csv; charset=utf-8", ad + ".csv"),
+    };
 
     private Model Hesapla(DateOnly? baslangic, DateOnly? bitis)
     {
