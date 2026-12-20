@@ -5,10 +5,10 @@
     var bugunku = Veri.Randevular.Where(r => r.RandevuTarihi == bugun).OrderBy(r => r.RandevuSaati).ToList();
     var kartlar = new[]
     {
-        ("Toplam Hasta", Veri.Hastalar.Count(h => h.AktifMi).ToString(), "primary", "Hastalar"),
-        ("Bugünkü Randevular", bugunku.Count(r => r.Durum != "Iptal").ToString(), "success", "Randevular"),
-        ("Aktif Doktor", Veri.Doktorlar.Count(d => d.AktifMi).ToString(), "warning", "Doktorlar"),
-        ("Bekleyen Lab Testi", Veri.LabTalepleri.Count(t => t.Durum != "Sonuclandi" && t.Durum != "Iptal").ToString(), "danger", "Laboratuvar"),
+        ("Toplam Hasta", Veri.Hastalar.Count(h => h.AktifMi).ToString(), "primary", "Hastalar", "hasta"),
+        ("Bugünkü Randevular", bugunku.Count(r => r.Durum != "Iptal").ToString(), "success", "Randevular", "takvim"),
+        ("Aktif Doktor", Veri.Doktorlar.Count(d => d.AktifMi).ToString(), "warning", "Doktorlar", "doktor"),
+        ("Bekleyen Lab Testi", Veri.LabTalepleri.Count(t => t.Durum != "Sonuclandi" && t.Durum != "Iptal").ToString(), "danger", "Laboratuvar", "tup"),
     };
     var sonHastalar = Veri.Hastalar.OrderByDescending(h => h.KayitTarihi).Take(4).ToList();
 }
@@ -16,14 +16,17 @@
 <h2 class="h4 mb-4">Hastane Yönetim Sistemi</h2>
 
 <div class="row g-3 mb-4">
-    @foreach (var (baslik, deger, renk, sayfa) in kartlar)
+    @foreach (var (baslik, deger, renk, sayfa, ikon) in kartlar)
     {
         <div class="col-md-6 col-xl-3">
             <a asp-controller="@sayfa" asp-action="Index" class="text-decoration-none text-reset">
-                <div class="card stat-card shadow-sm h-100" style="border-left-color: var(--bs-@renk)">
+                <div class="card stat-card shadow-sm h-100">
                     <div class="card-body">
-                        <div class="text-muted small">@baslik</div>
-                        <div class="fs-3 fw-bold">@deger</div>
+                        <span class="stat-ikon renk-@renk"><svg class="ikon" aria-hidden="true"><use href="#i-@ikon" /></svg></span>
+                        <div>
+                            <div class="fs-3 fw-bold lh-1">@deger</div>
+                            <div class="text-muted small">@baslik</div>
+                        </div>
                     </div>
                 </div>
             </a>
