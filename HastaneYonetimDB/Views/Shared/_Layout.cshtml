@@ -8,34 +8,53 @@
     <link rel="stylesheet" href="~/css/site.css" asp-append-version="true" />
     <link rel="stylesheet" href="~/HastaneYonetimDB.styles.css" asp-append-version="true" />
 </head>
-<body class="bg-light">
+<body>
+    <partial name="_Ikonlar" />
     @{
         // Aktif menüyü vurgulamak için hangi controller'da olduğumuzu alıyoruz
         var aktif = ViewContext.RouteData.Values["controller"]?.ToString();
+
+        // Menü: kullanıcının okuma yetkisi olan sayfalar (yönetici hepsini görür)
+        var gruplar = new (string Baslik, (string Ctrl, string Ad, string? Tablo)[] Ogeler)[]
+        {
+            ("", new (string, string, string?)[] { ("Home", "Dashboard", null) }),
+            ("Hasta işlemleri", new (string, string, string?)[] {
+                ("Hastalar", "Hastalar", Tablolar.Hasta), ("Randevular", "Randevular", Tablolar.Randevu),
+                ("Muayeneler", "Muayeneler", Tablolar.Muayene), ("Receteler", "Reçeteler", Tablolar.Recete),
+                ("Laboratuvar", "Laboratuvar", Tablolar.LabTalebi), ("Yatislar", "Yatış ve Odalar", Tablolar.Yatis),
+                ("Ameliyatlar", "Ameliyatlar", Tablolar.Ameliyat), ("Faturalar", "Faturalar", Tablolar.Fatura) }),
+            ("Tanımlar", new (string, string, string?)[] {
+                ("Doktorlar", "Doktorlar", Tablolar.Doktor), ("Personel", "Personel", Tablolar.Personel),
+                ("Bolumler", "Bölümler", Tablolar.Bolum), ("Ilaclar", "İlaçlar", Tablolar.Ilac),
+                ("Tanilar", "Tanılar", Tablolar.Tani) }),
+            ("Yönetim", new (string, string, string?)[] { ("Raporlar", "Raporlar", Tablolar.Randevu) }),
+        };
+
+        // Her menü öğesinin ikonu (_Ikonlar.cshtml'deki sembol adları)
+        var ikonlar = new Dictionary<string, string>
+        {
+            ["Home"] = "ev", ["Hastalar"] = "hasta", ["Randevular"] = "takvim", ["Muayeneler"] = "pano",
+            ["Receteler"] = "hap", ["Laboratuvar"] = "tup", ["Yatislar"] = "yatak", ["Ameliyatlar"] = "makas",
+            ["Faturalar"] = "fatura", ["Doktorlar"] = "doktor", ["Personel"] = "kart", ["Bolumler"] = "bina",
+            ["Ilaclar"] = "hap", ["Tanilar"] = "etiket", ["Raporlar"] = "grafik", ["Kullanicilar"] = "anahtar",
+            ["Aktarim"] = "aktar", ["Yedekleme"] = "veritabani",
+        };
+
+        // Üst çubuktaki yol: "Ana sayfa · Hasta işlemleri"
+        var grupAdi = gruplar.FirstOrDefault(g => g.Ogeler.Any(o => o.Ctrl == aktif)).Baslik;
+        if (aktif is "Kullanicilar" or "Aktarim" or "Yedekleme") { grupAdi = "Yönetim"; }
+
+        var adSoyad = User.FindFirst("AdSoyad")?.Value ?? User.Identity?.Name ?? "";
+        var rolAdi = User.FindFirst("RolAdi")?.Value ?? HastaneYonetimDB.Models.Roller.Ad(User.FindFirst(System.Security.Claims.ClaimTypes.Role)?.Value);
+        var basHarfler = string.Concat(adSoyad.Split(' ', StringSplitOptions.RemoveEmptyEntries).Where(s => !s.EndsWith('.')).TakeLast(2).Select(s => char.ToUpper(s[0])));
     }
     <div class="d-flex">
         <!-- Sol menü (sidebar) -->
-        <nav class="sidebar bg-primary text-white d-flex flex-column p-3">
-            <a class="fs-5 fw-bold text-white text-decoration-none mb-4" asp-controller="Home" asp-action="Index">
-                🏥 Hastane YS
+        <nav class="sidebar d-flex flex-column" id="sidebar" aria-label="Ana menü">
+            <a class="marka" asp-controller="Home" asp-action="Index">
+                <svg class="logo" aria-hidden="true"><use href="#i-logo" /></svg>
+                Hastane YS
             </a>
-            @{
-                // Menü: kullanıcının okuma yetkisi olan sayfalar (yönetici hepsini görür)
-                var gruplar = new (string Baslik, (string Ctrl, string Ad, string? Tablo)[] Ogeler)[]
-                {
-                    ("", new (string, string, string?)[] { ("Home", "Dashboard", null) }),
-                    ("Hasta işlemleri", new (string, string, string?)[] {
-                        ("Hastalar", "Hastalar", Tablolar.Hasta), ("Randevular", "Randevular", Tablolar.Randevu),
-                        ("Muayeneler", "Muayeneler", Tablolar.Muayene), ("Receteler", "Reçeteler", Tablolar.Recete),
-                        ("Laboratuvar", "Laboratuvar", Tablolar.LabTalebi), ("Yatislar", "Yatış ve Odalar", Tablolar.Yatis),
-                        ("Ameliyatlar", "Ameliyatlar", Tablolar.Ameliyat), ("Faturalar", "Faturalar", Tablolar.Fatura) }),
-                    ("Tanımlar", new (string, string, string?)[] {
-                        ("Doktorlar", "Doktorlar", Tablolar.Doktor), ("Personel", "Personel", Tablolar.Personel),
-                        ("Bolumler", "Bölümler", Tablolar.Bolum), ("Ilaclar", "İlaçlar", Tablolar.Ilac),
-                        ("Tanilar", "Tanılar", Tablolar.Tani) }),
-                    ("Yönetim", new (string, string, string?)[] { ("Raporlar", "Raporlar", Tablolar.Randevu) }),
-                };
-            }
             <div class="sidebar-menu flex-grow-1">
                 @foreach (var (baslik, ogeler) in gruplar)
                 {
@@ -48,31 +67,44 @@
                     }
                     if (gorunen.Count == 0) { continue; }
                     if (baslik != "") { <div class="menu-baslik">@baslik</div> }
-                    <ul class="nav nav-pills flex-column gap-1 mb-2">
+                    <ul class="nav flex-column gap-1">
                         @foreach (var (ctrl, ad, _) in gorunen)
                         {
-                            <li><a class="nav-link text-white py-1 @(aktif == ctrl ? "active" : "")" asp-controller="@ctrl" asp-action="Index">@ad</a></li>
+                            <li>
+                                <a class="nav-link @(aktif == ctrl ? "active" : "")" asp-controller="@ctrl" asp-action="Index">
+                                    <svg class="ikon" aria-hidden="true"><use href="#i-@(ikonlar.GetValueOrDefault(ctrl, "pano"))" /></svg>@ad
+                                </a>
+                            </li>
                         }
                     </ul>
                 }
             </div>
-            <div class="mt-auto">
+            <div class="cikis">
                 <form asp-controller="Account" asp-action="Logout" method="post">
-                    <button type="submit" class="nav-link text-white-50 btn btn-link p-0 px-3">Çıkış yap</button>
+                    <button type="submit" class="nav-link"><svg class="ikon" aria-hidden="true"><use href="#i-cikis" /></svg>Çıkış yap</button>
                 </form>
             </div>
         </nav>
 
         <!-- Sağ taraf: üst çubuk + sayfa içeriği -->
-        <div class="flex-grow-1">
-            <header class="bg-white border-bottom px-4 py-3 d-flex justify-content-between align-items-center">
-                <h1 class="h5 mb-0">@ViewData["Title"]</h1>
-                <span class="text-muted small">
-                    @(User.FindFirst("AdSoyad")?.Value ?? User.Identity?.Name)
-                    <span class="badge text-bg-primary ms-1">@(User.FindFirst("RolAdi")?.Value ?? HastaneYonetimDB.Models.Roller.Ad(User.FindFirst(System.Security.Claims.ClaimTypes.Role)?.Value))</span>
-                </span>
+        <div class="flex-grow-1" style="min-width:0">
+            <header class="ust-cubuk">
+                <div class="d-flex align-items-center gap-2">
+                    <button type="button" class="menu-ac" id="menuAc" aria-label="Menüyü aç" aria-controls="sidebar"><svg class="ikon"><use href="#i-menu" /></svg></button>
+                    <div>
+                        <div class="yol">Ana sayfa@(string.IsNullOrEmpty(grupAdi) ? "" : " · " + grupAdi)</div>
+                        <h1>@ViewData["Title"]</h1>
+                    </div>
+                </div>
+                <div class="kullanici">
+                    <span class="harfler" aria-hidden="true">@basHarfler</span>
+                    <div class="metin">
+                        <div class="ad">@adSoyad</div>
+                        <span class="rol">@rolAdi</span>
+                    </div>
+                </div>
             </header>
-            <main class="p-4">
+            <main class="icerik">
                 @if (TempData["Mesaj"] is string mesaj)
                 {
                     <div class="alert alert-success alert-dismissible fade show">@mesaj <button type="button" class="btn-close" data-bs-dismiss="alert"></button></div>
@@ -89,6 +121,14 @@
     <script src="~/lib/jquery/dist/jquery.min.js"></script>
     <script src="~/lib/bootstrap/dist/js/bootstrap.bundle.min.js"></script>
     <script src="~/js/site.js" asp-append-version="true"></script>
+    <script>
+        // Dar ekranda sol menüyü aç/kapat
+        (function () {
+            var menu = document.getElementById('sidebar'), dugme = document.getElementById('menuAc');
+            dugme.addEventListener('click', function (e) { e.stopPropagation(); menu.classList.toggle('acik'); });
+            document.addEventListener('click', function (e) { if (!menu.contains(e.target)) menu.classList.remove('acik'); });
+        })();
+    </script>
     @await RenderSectionAsync("Scripts", required: false)
 </body>
 </html>
