@@ -21,7 +21,10 @@
         <a href="@Link(gun.AddDays(1))" class="btn btn-outline-secondary">›</a>
         <a asp-action="Index" class="btn btn-link">Bugün</a>
     </div>
-    @if (Yetki.Var(Tablolar.Randevu, Islem.Ekleme)) { <a asp-action="Yeni" class="btn btn-primary">+ Yeni Randevu</a> }
+    <div class="d-flex gap-2">
+        @if (Yetki.Var(Tablolar.Randevu, Islem.Silme)) { <a asp-action="Silinmis" class="btn btn-outline-secondary">Silinmiş kayıtlar</a> }
+        @if (Yetki.Var(Tablolar.Randevu, Islem.Ekleme)) { <a asp-action="Yeni" class="btn btn-primary">+ Yeni Randevu</a> }
+    </div>
 </div>
 
 <ul class="nav nav-pills mb-3 gap-1">
@@ -73,6 +76,13 @@
                                     <button name="durum" value="Tamamlandi" class="btn btn-sm btn-outline-success" title="Tamamlandı">✓</button>
                                     <button name="durum" value="Gelmedi" class="btn btn-sm btn-outline-danger" title="Gelmedi">✗</button>
                                     <button name="durum" value="Iptal" class="btn btn-sm btn-outline-secondary" title="İptal">İptal</button>
+                                </form>
+                            }
+                            @if (muayene == null && Yetki.Var(Tablolar.Randevu, Islem.Silme))
+                            {
+                                <form asp-action="Sil" asp-route-id="@r.RandevuID" method="post" class="d-inline"
+                                      onsubmit="return confirm('Bu randevu veritabanından silinecek ve Silinmiş Randevu Kayıtları tablosuna yazılacak. Emin misiniz?')">
+                                    <button class="btn btn-sm btn-outline-danger" title="Hatalı kaydı sil">Sil</button>
                                 </form>
                             }
                         </td>

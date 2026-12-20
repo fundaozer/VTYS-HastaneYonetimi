@@ -51,6 +51,14 @@ public class RandevularController(HastaneDbContext db, HastaneVeri veri) : Contr
         if (!db.Doktorlar.Any(d => d.DoktorID == randevu.DoktorID))
             ModelState.AddModelError(nameof(Randevu.DoktorID), "Doktor seçin");
 
+        // Geçmiş bir güne ya da bugünün geçmiş bir saatine randevu verilemez
+        var simdi = DateTime.Now;
+        var bugun = DateOnly.FromDateTime(simdi);
+        if (randevu.RandevuTarihi < bugun)
+            ModelState.AddModelError(nameof(Randevu.RandevuTarihi), "Geçmiş bir tarihe randevu verilemez");
+        else if (randevu.RandevuTarihi == bugun && randevu.RandevuSaati < TimeOnly.FromDateTime(simdi))
+            ModelState.AddModelError(nameof(Randevu.RandevuSaati), "Bugün için geçmiş bir saate randevu verilemez");
+
         // SQL'deki UNIQUE Doktor_Randevu_Cakisma (DoktorID, RandevuTarihi, RandevuSaati)
         // kısıtının ekrandaki karşılığı: aynı doktora aynı gün ve saatte ikinci randevu yazılamaz
         bool cakisma = db.Randevular.Any(r =>
@@ -104,6 +112,61 @@ public class RandevularController(HastaneDbContext db, HastaneVeri veri) : Contr
         return RedirectToAction(nameof(Index), new { tarih = r?.RandevuTarihi.ToString("yyyy-MM-dd") });
     }
 
+    // POST /Randevular/Sil (ödev madde 7): hatalı girilmiş randevu veritabanından silinir.
+    // RANDEVU'daki trg_RANDEVU_Silinme trigger'ı silinen satırı SILINMIS_RANDEVU_KAYITLARI'na yazar;
+    // silen kullanıcıyı trigger'a SESSION_CONTEXT ile iletiriz. Muayenesi açılmış randevu silinmez (iptal edilir).
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    [Yetki(Tablolar.Randevu, Islem.Silme)]
+    public IActionResult Sil(int id)
+    {
+        var r = db.Randevular.Find(id);
+        if (r == null) return NotFound();
+        var tarih = r.RandevuTarihi.ToString("yyyy-MM-dd");
+        if (db.Muayeneler.Any(m => m.RandevuID == id))
+        {
+            TempData["Hata"] = "Bu randevunun muayenesi açılmış; silinemez. Gerekirse durumunu İptal yapın.";
+            return RedirectToAction(nameof(Index), new { tarih });
+        }
+
+        db.Database.OpenConnection();
+        try
+        {
+            var silen = KaydedenKullaniciID();
+            if (silen != null)
+                db.Database.ExecuteSqlRaw("EXEC sp_set_session_context @key = N'KullaniciID', @value = {0}", silen.Value);
+            db.Randevular.Remove(r);
+            db.SaveChanges();
+        }
+        catch (DbUpdateException ex)
+        {
+            TempData["Hata"] = "Randevu silinemedi: " + (ex.InnerException?.Message ?? ex.Message);
+            return RedirectToAction(nameof(Index), new { tarih });
+        }
+        finally
+        {
+            db.Database.CloseConnection();
+        }
+        TempData["Mesaj"] = "Randevu silindi ve Silinmiş Randevu Kayıtları'na yazıldı.";
+        return RedirectToAction(nameof(Index), new { tarih });
+    }
+
+    // GET /Randevular/Silinmis → SILINMIS_RANDEVU_KAYITLARI listesi (trigger'ın yazdığı kayıtlar)
+    [Yetki(Tablolar.Randevu, Islem.Silme)]
+    public IActionResult Silinmis()
+    {
+        var liste = db.Database.SqlQueryRaw<SilinmisRandevu>(
+            @"SELECT s.SilinmeID, s.RandevuID, s.RandevuTarihi, s.RandevuSaati, s.SilinmeTarihi,
+                     h.Ad + ' ' + h.Soyad AS Hasta, p.Ad + ' ' + p.Soyad AS Doktor, k.KullaniciAdi AS Silen
+              FROM SILINMIS_RANDEVU_KAYITLARI s
+              LEFT JOIN HASTA h ON h.HastaID = s.HastaID
+              LEFT JOIN DOKTOR d ON d.DoktorID = s.DoktorID
+              LEFT JOIN PERSONEL p ON p.PersonelID = d.PersonelID
+              LEFT JOIN KULLANICI k ON k.KullaniciID = s.SilenKullaniciID")
+            .OrderByDescending(s => s.SilinmeTarihi).ToList();
+        return View(liste);
+    }
+
     // Giriş yapan kullanıcının KULLANICI kaydı; giriş henüz veritabanından
     // yapılmadığı için adı eşleşmezse ilk aktif kullanıcı kullanılır.
     private int? KaydedenKullaniciID()
@@ -120,3 +183,6 @@ public class RandevularController(HastaneDbContext db, HastaneVeri veri) : Contr
             .Select(d => new SelectListItem($"{d.TamAd} · {d.UzmanlikAlani}", d.DoktorID.ToString())).ToList();
     }
 }
+
+public record SilinmisRandevu(int SilinmeID, int RandevuID, DateOnly RandevuTarihi, TimeOnly RandevuSaati,
+    DateTime SilinmeTarihi, string? Hasta, string? Doktor, string? Silen);

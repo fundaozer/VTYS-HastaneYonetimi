@@ -58,6 +58,7 @@ public class LaboratuvarController(HastaneDbContext db) : Controller
         if (t == null) return NotFound();
         if (string.IsNullOrWhiteSpace(sonucDegeri)) { TempData["Hata"] = "Sonuç değeri boş olamaz."; return RedirectToAction(nameof(Index)); }
         if (t.Durum == "Iptal") { TempData["Hata"] = "İptal edilmiş talebe sonuç girilemez."; return RedirectToAction(nameof(Index)); }
+        if (t.Durum == "Beklemede") { TempData["Hata"] = "Önce numune alınmalı; numunesi alınmamış talebe sonuç girilemez."; return RedirectToAction(nameof(Index)); }
 
         var sonuc = db.LabSonuclari.FirstOrDefault(s => s.TalepID == id);
         if (sonuc == null)
