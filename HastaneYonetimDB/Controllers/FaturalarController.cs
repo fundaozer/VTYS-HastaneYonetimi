@@ -11,6 +11,10 @@ namespace HastaneYonetimDB.Controllers;
 [Yetki(Tablolar.Fatura)]
 public class FaturalarController(HastaneDbContext db, HastaneVeri veri) : Controller
 {
+    // SGK'lı hastanın masrafını SGK karşılar; SGK'sı olmayan hasta tamamını öder.
+    // Oran fatura ekranında hizmete göre düşürülebilir (ör. hastadan katılım payı alınacaksa).
+    public const int SgkVarsayilanOrani = 100;
+
     public static readonly (string Deger, string Ad)[] OdemeYontemleri =
         { ("Nakit", "Nakit"), ("KrediKarti", "Kredi kartı"), ("BankaKarti", "Banka kartı"), ("Havale", "Havale") };
 
@@ -43,7 +47,7 @@ public class FaturalarController(HastaneDbContext db, HastaneVeri veri) : Contro
         {
             ViewBag.Hasta = hasta;
             ViewBag.Kalemler = Faturalanmamis(h);
-            ViewBag.SgkOrani = hasta.SosyalGuvence == "SGK" ? 75 : 0;
+            ViewBag.SgkOrani = hasta.SosyalGuvence == "SGK" ? SgkVarsayilanOrani : 0;
         }
         return View();
     }
@@ -58,6 +62,8 @@ public class FaturalarController(HastaneDbContext db, HastaneVeri veri) : Contro
         if (kalemler.Count == 0) hata = "En az bir hizmet seçin.";
         else if (kalemler.Any(k => k.BirimFiyat == null) && (muayeneUcreti is null or < 0)) hata = "Muayene ücretini girin.";
         else if (sgkOrani is < 0 or > 100) hata = "SGK oranı 0 ile 100 arasında olmalı.";
+        // SGK'sı olmayan hasta (Özel Sigorta / Yok) masrafın tamamını kendisi öder
+        if (hata == null && veri.HastaBul(hastaId)?.SosyalGuvence != "SGK") sgkOrani = 0;
         if (hata != null)
         {
             TempData["Hata"] = hata;
@@ -72,7 +78,9 @@ public class FaturalarController(HastaneDbContext db, HastaneVeri veri) : Contro
         var fatura = new Fatura
         {
             HastaID = hastaId, FaturaNo = SiradakiNo(), FaturaTarihi = DateOnly.FromDateTime(DateTime.Today),
-            Durum = "Bekliyor", ToplamTutar = toplam, SgkPayi = sgk, HastaPayi = toplam - sgk, // CHECK: Toplam = SGK + Hasta
+            // Hasta payı yoksa (tamamı SGK) hastanın borcu da yoktur: fatura doğrudan Ödendi
+            Durum = toplam - sgk == 0 ? "Odendi" : "Bekliyor",
+            ToplamTutar = toplam, SgkPayi = sgk, HastaPayi = toplam - sgk, // CHECK: Toplam = SGK + Hasta
         };
         db.Faturalar.Add(fatura);
         db.SaveChanges();

@@ -5,7 +5,8 @@
    sqlcmd -f 65001 ile; Türkçe karakterler için UTF-8 okunmalı). Tekrar
    çalıştırmak zararsızdır (CREATE OR ALTER, koşullu UPDATE).
 
-   1) Ödeme durumu hasta payına göre hesaplanır (SGK'lı fatura "Odendi" olabilsin)
+   1) Ödeme durumu hasta payına göre hesaplanır (SGK'lı fatura "Odendi" olabilsin);
+      örnek faturalar SGK'lıda SGK %100, SGK'sızda hasta %100 kuralına çevrilir
    2) INSTEAD OF trigger: HASTA silinmez, pasife alınır (ödev 4b)
    3) Reçete numarası tek biçim: RCT + yıl + 3 hane (fatura FTR2026001 ile aynı)
    4) Tanı kodları ICD-10 kodlarına çevrilir
@@ -81,15 +82,29 @@ JOIN HASTA h ON h.HastaID = f.HastaID
 OUTER APPLY (SELECT SUM(Tutar) AS Odenen FROM ODEME WHERE FaturaID = f.FaturaID) o;
 GO
 
--- Örnek verideki ödemeler SGK payını da içeriyor (ödenen > hasta payı).
--- Bu faturalarda ödemeleri hasta payı / toplam oranında küçült: tamamı ödenmiş
--- fatura tamamı ödenmiş, kısmi ödenmiş fatura aynı oranda kısmi kalır.
-UPDATE o
-SET Tutar = ROUND(o.Tutar * f.HastaPayi / f.ToplamTutar, 2)
-FROM ODEME o
-JOIN FATURA f ON f.FaturaID = o.FaturaID
-WHERE f.ToplamTutar > 0 AND f.SgkPayi > 0
-  AND (SELECT SUM(Tutar) FROM ODEME x WHERE x.FaturaID = f.FaturaID) > f.HastaPayi;
+/* Örnek veriyi fatura kuralına uydur:
+   - SGK'lı hasta: masrafın tamamını SGK öder, hasta payı 0
+     (uygulamadaki FaturalarController.SgkVarsayilanOrani = 100 ile aynı)
+   - SGK'sı olmayan hasta (Özel Sigorta / Yok): masrafın tamamını hasta öder
+   Örnek veride SGK'lı faturalara hastadan ödeme alınmış görünüyordu; bu ödemeler
+   silinir (hastanın borcu yok). SGK'sız faturaların ödemeleri olduğu gibi kalır.
+   Yalnız kurala uymayan fatura varsa çalışır; ikinci çalıştırmada bir şey değişmez. */
+IF EXISTS (SELECT 1 FROM FATURA f JOIN HASTA h ON h.HastaID = f.HastaID
+           WHERE f.Durum <> 'Iptal'
+             AND f.SgkPayi <> CASE WHEN h.SosyalGuvence = 'SGK' THEN f.ToplamTutar ELSE 0 END)
+BEGIN
+    DELETE o
+    FROM ODEME o
+    JOIN FATURA f ON f.FaturaID = o.FaturaID
+    JOIN HASTA h ON h.HastaID = f.HastaID
+    WHERE h.SosyalGuvence = 'SGK' AND f.Durum <> 'Iptal';
+
+    UPDATE f
+    SET SgkPayi   = CASE WHEN h.SosyalGuvence = 'SGK' THEN f.ToplamTutar ELSE 0 END,
+        HastaPayi = CASE WHEN h.SosyalGuvence = 'SGK' THEN 0 ELSE f.ToplamTutar END
+    FROM FATURA f JOIN HASTA h ON h.HastaID = f.HastaID
+    WHERE f.Durum <> 'Iptal';
+END;
 GO
 
 -- Mevcut faturaların durumunu yeni kurala göre yeniden hesapla
