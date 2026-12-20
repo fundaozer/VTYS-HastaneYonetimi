@@ -58,15 +58,15 @@ DECLARE @m5 int = (SELECT MuayeneID FROM MUAYENE WHERE RandevuID=@r5);
 
 -- 4) RECETE + RECETE_DETAY
 INSERT INTO RECETE (MuayeneID, ReceteNo, ReceteTuru, ReceteTarihi) VALUES
-(@m1,'RCT-0001','Normal',@bugun),
-(@m3,'RCT-0002','Normal',@bugun),
-(@m4,'RCT-0003','Normal',@bugun);
+(@m1,'RCT2026001','Normal',@bugun),
+(@m3,'RCT2026002','Normal',@bugun),
+(@m4,'RCT2026003','Normal',@bugun);
 
 INSERT INTO RECETE_DETAY (ReceteID, IlacID, Doz, GunlukKullanim, KullanimGunu, KutuAdedi) VALUES
-((SELECT ReceteID FROM RECETE WHERE ReceteNo='RCT-0001'), 3, '400 mg', 2, 5, 1),  -- Nurofen
-((SELECT ReceteID FROM RECETE WHERE ReceteNo='RCT-0002'), 1, '500 mg', 3, 5, 1),  -- Parol
-((SELECT ReceteID FROM RECETE WHERE ReceteNo='RCT-0002'), 2, '1000 mg',2, 7, 1),  -- Augmentin
-((SELECT ReceteID FROM RECETE WHERE ReceteNo='RCT-0003'), 5, '50 mg',  1, 30,1);  -- Beloc
+((SELECT ReceteID FROM RECETE WHERE ReceteNo='RCT2026001'), 3, '400 mg', 2, 5, 1),  -- Nurofen
+((SELECT ReceteID FROM RECETE WHERE ReceteNo='RCT2026002'), 1, '500 mg', 3, 5, 1),  -- Parol
+((SELECT ReceteID FROM RECETE WHERE ReceteNo='RCT2026002'), 2, '1000 mg',2, 7, 1),  -- Augmentin
+((SELECT ReceteID FROM RECETE WHERE ReceteNo='RCT2026003'), 5, '50 mg',  1, 30,1);  -- Beloc
 
 -- 5) LAB_TALEBI + LAB_SONUCU
 INSERT INTO LAB_TALEBI (TestID, MuayeneID, TalepTarihi, Durum) VALUES

@@ -30,7 +30,7 @@ public class AktarimController(HastaneDbContext db) : Controller
                      ["12345678901", "Ayşe", "Örnek", "15.04.1990", "K", "05001112233", "ayse@ornek.com", "Düzce", "A+", "05004445566", "SGK"]),
         ["ILAC"] = ("İlaçlar", ["IlacAdi", "EtkenMadde", "Form", "KullanimAmaci", "YanEtkiler", "ReceteTuru"],
                     ["Örnek İlaç 500 mg", "Parasetamol", "Tablet", "Ağrı kesici", "Mide bulantısı", "Normal"]),
-        ["TANI"] = ("Tanılar", ["TaniKodu", "TaniAdi", "Aciklama"], ["T999", "Örnek tanı", "Açıklama"]),
+        ["TANI"] = ("Tanılar", ["TaniKodu", "TaniAdi", "Aciklama"], ["R51", "Baş ağrısı", "Açıklama"]),
     };
 
     public IActionResult Index() => View();
