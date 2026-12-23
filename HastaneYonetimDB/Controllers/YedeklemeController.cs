@@ -8,12 +8,12 @@ using Microsoft.EntityFrameworkCore;
 namespace HastaneYonetimDB.Controllers;
 
 // Veritabanı yedekleme ve geri yükleme (yalnız yönetici).
-// Yedek, SQL Server'ın varsayılan yedek klasörüne .bak olarak alınır (BACKUP DATABASE).
+// Yedek, SQL Server'ın varsayılan yedek klasörüne .bak olarak sp_FullBackUp prosedürüyle alınır.
 // Geri yükleme yalnız bu sistemle alınmış yedeklerden yapılır; önce mevcut durumun güvenlik yedeği alınır.
 [Authorize(Roles = Roller.Yonetici)]
 public class YedeklemeController(HastaneDbContext db, IConfiguration ayar) : Controller
 {
-    public record Yedek(int SetID, string Ad, DateTime Tarih, decimal BoyutMB, string Dosya);
+    public record Yedek(int SetID, string Ad, DateTime Tarih, decimal BoyutMB, string Dosya, int Sira);
 
     private string VeritabaniAdi => new SqlConnectionStringBuilder(ayar.GetConnectionString("HastaneDB")).InitialCatalog;
 
@@ -58,7 +58,9 @@ public class YedeklemeController(HastaneDbContext db, IConfiguration ayar) : Con
         try
         {
             Calistir(baglanti, $"ALTER DATABASE {ad} SET SINGLE_USER WITH ROLLBACK IMMEDIATE");
-            Calistir(baglanti, "RESTORE DATABASE @vt FROM DISK = @dosya WITH REPLACE", ("@vt", vt), ("@dosya", yedek.Dosya));
+            // Bir .bak dosyasında birden çok yedek olabilir (parametresiz sp_FullBackUp aynı dosyaya ekler):
+            // FILE = seçilen yedeğin dosyadaki sırası
+            Calistir(baglanti, "RESTORE DATABASE @vt FROM DISK = @dosya WITH FILE = @sira, REPLACE", ("@vt", vt), ("@dosya", yedek.Dosya), ("@sira", yedek.Sira));
             TempData["Mesaj"] = $"{yedek.Tarih:dd.MM.yyyy HH:mm} tarihli yedek geri yüklendi. Önceki durumun yedeği: {guvenlik}";
         }
         catch (SqlException ex)
@@ -80,8 +82,9 @@ public class YedeklemeController(HastaneDbContext db, IConfiguration ayar) : Con
         // eski dosyanın üzerine yazmasın. FORMAT yerine yeni dosya, mevcut dosyaya asla dokunulmaz.
         var dosya = Path.Combine(klasor, $"{VeritabaniAdi}_{DateTime.Now:yyyyMMdd_HHmmss}_{Guid.NewGuid().ToString("N")[..6]}.bak");
         db.Database.SetCommandTimeout(600);
-        db.Database.ExecuteSqlRaw("BACKUP DATABASE @vt TO DISK = @dosya WITH NOINIT, CHECKSUM, NAME = @ad",
-            new SqlParameter("@vt", VeritabaniAdi), new SqlParameter("@dosya", dosya), new SqlParameter("@ad", aciklama));
+        // Yedek stored procedure ile alınır: SQL/3_yedekleme_proseduru.sql (sp_FullBackUp)
+        db.Database.ExecuteSqlRaw("EXEC sp_FullBackUp @Dosya = @dosya, @Ad = @ad",
+            new SqlParameter("@dosya", dosya), new SqlParameter("@ad", aciklama.Length > 128 ? aciklama[..128] : aciklama));
         return dosya;
     }
 
@@ -94,13 +97,13 @@ public class YedeklemeController(HastaneDbContext db, IConfiguration ayar) : Con
         try
         {
             using var k = new SqlCommand(@"SELECT TOP 30 s.backup_set_id, ISNULL(s.name, ''), s.backup_finish_date,
-                       CAST(s.backup_size / 1048576.0 AS decimal(10,2)), m.physical_device_name
+                       CAST(s.backup_size / 1048576.0 AS decimal(10,2)), m.physical_device_name, s.position
                 FROM msdb.dbo.backupset s JOIN msdb.dbo.backupmediafamily m ON m.media_set_id = s.media_set_id
                 WHERE s.database_name = @vt AND s.type = 'D' AND m.device_type = 2
                 ORDER BY s.backup_finish_date DESC", baglanti);
             k.Parameters.AddWithValue("@vt", VeritabaniAdi);
             using var r = k.ExecuteReader();
-            while (r.Read()) liste.Add(new Yedek(r.GetInt32(0), r.GetString(1), r.GetDateTime(2), r.GetDecimal(3), r.GetString(4)));
+            while (r.Read()) liste.Add(new Yedek(r.GetInt32(0), r.GetString(1), r.GetDateTime(2), r.GetDecimal(3), r.GetString(4), r.GetInt32(5)));
         }
         finally { db.Database.CloseConnection(); }
         return liste;
