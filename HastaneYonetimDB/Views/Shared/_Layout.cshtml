@@ -55,7 +55,7 @@
                 <svg class="logo" aria-hidden="true"><use href="#i-logo" /></svg>
                 Hastane YS
             </a>
-            <div class="sidebar-menu flex-grow-1">
+            <div class="sidebar-menu flex-grow-1" id="sidebarMenu">
                 @foreach (var (baslik, ogeler) in gruplar)
                 {
                     var gorunen = ogeler.Where(o => o.Tablo == null || Yetki.Var(o.Tablo)).ToList();
@@ -85,6 +85,24 @@
                 </form>
             </div>
         </nav>
+        <script>
+            // Sol menü her sayfada yeniden çizilir; kaydırma yeri en üste dönmesin diye
+            // son konumu oturum boyunca saklayıp hemen geri getiriyoruz (menünün tamamı çizildikten hemen sonra, içerik çizilmeden: titreme olmaz).
+            (function () {
+                var menu = document.getElementById('sidebarMenu');
+                var kayit = sessionStorage.getItem('hy-menu-kaydirma');
+                if (kayit !== null) menu.scrollTop = parseInt(kayit, 10) || 0;
+                // Açık sayfanın menü öğesi görünmüyorsa (ör. ilk açılış) onu görünür yap
+                var aktif = menu.querySelector('.nav-link.active');
+                if (aktif) {
+                    var m = menu.getBoundingClientRect(), a = aktif.getBoundingClientRect();
+                    if (a.top < m.top - 1 || a.bottom > m.bottom + 1) aktif.scrollIntoView({ block: 'nearest' });
+                }
+                var kaydet = function () { sessionStorage.setItem('hy-menu-kaydirma', menu.scrollTop); };
+                menu.addEventListener('scroll', kaydet, { passive: true });
+                window.addEventListener('pagehide', kaydet);
+            })();
+        </script>
 
         <!-- Sağ taraf: üst çubuk + sayfa içeriği -->
         <div class="flex-grow-1" style="min-width:0">

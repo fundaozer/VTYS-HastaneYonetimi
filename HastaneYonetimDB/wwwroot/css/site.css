@@ -119,7 +119,7 @@ body, body.bg-light { background: var(--hy-bg) !important; color: var(--hy-ink);
 }
 .sidebar .marka { display: flex; align-items: center; gap: .6rem; font-weight: 700; font-size: 1.05rem; color: var(--hy-ink); text-decoration: none; padding: 0 .5rem 1.1rem; }
 .logo { width: 34px; height: 34px; flex: none; }
-.sidebar-menu { overflow-y: auto; }
+.sidebar-menu { overflow-y: auto; min-height: 0; } /* min-height: menü kendi içinde kaydırılsın */
 .sidebar .menu-baslik { font-size: .78rem; color: var(--hy-mut); padding: .9rem .65rem .3rem; }
 .sidebar .nav-link {
   display: flex; align-items: center; gap: .65rem; color: var(--hy-ink); border-radius: .7rem;
