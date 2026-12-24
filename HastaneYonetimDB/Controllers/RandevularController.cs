@@ -9,7 +9,7 @@ using Microsoft.EntityFrameworkCore;
 namespace HastaneYonetimDB.Controllers;
 
 [Yetki(Tablolar.Randevu)]
-public class RandevularController(HastaneDbContext db, HastaneVeri veri) : Controller
+public class RandevularController(HastaneDbContext db, HastaneVeri veri, YetkiServisi yetki) : Controller
 {
     private static readonly string[] Durumlar = { "Planlandi", "Tamamlandi", "Iptal", "Gelmedi" };
 
@@ -20,11 +20,18 @@ public class RandevularController(HastaneDbContext db, HastaneVeri veri) : Contr
         var sorgu = db.Randevular.AsNoTracking().Where(r => r.RandevuTarihi == gun);
         if (!string.IsNullOrEmpty(durum)) sorgu = sorgu.Where(r => r.Durum == durum);
         if (doktorId != null) sorgu = sorgu.Where(r => r.DoktorID == doktorId);
+        // Bölüm sekreteri yalnız kendi bölümünün doktorlarının randevularını görür
+        if (yetki.BolumDoktorlari is { } bolumunkiler)
+        {
+            var idler = bolumunkiler.ToList();
+            sorgu = sorgu.Where(r => idler.Contains(r.DoktorID));
+        }
 
         ViewBag.Tarih = gun;
         ViewBag.Durum = durum;
         ViewBag.DoktorId = doktorId;
-        ViewBag.Doktorlar = new SelectList(veri.Doktorlar.Where(d => d.AktifMi), "DoktorID", "TamAd", doktorId);
+        ViewBag.Bolum = yetki.Sekreter ? yetki.BolumAdi : null;
+        ViewBag.Doktorlar = new SelectList(veri.Doktorlar.Where(d => d.AktifMi && yetki.BolumunDoktoru(d.DoktorID)), "DoktorID", "TamAd", doktorId);
         return View(sorgu.OrderBy(r => r.RandevuSaati).ToList());
     }
 
@@ -50,6 +57,8 @@ public class RandevularController(HastaneDbContext db, HastaneVeri veri) : Contr
             ModelState.AddModelError(nameof(Randevu.HastaID), "Hasta seçin");
         if (!db.Doktorlar.Any(d => d.DoktorID == randevu.DoktorID))
             ModelState.AddModelError(nameof(Randevu.DoktorID), "Doktor seçin");
+        else if (!yetki.BolumunDoktoru(randevu.DoktorID))
+            ModelState.AddModelError(nameof(Randevu.DoktorID), $"Yalnız kendi bölümünüzün ({yetki.BolumAdi}) doktorlarına randevu verebilirsiniz");
 
         // Geçmiş bir güne ya da bugünün geçmiş bir saatine randevu verilemez
         var simdi = DateTime.Now;
@@ -104,7 +113,9 @@ public class RandevularController(HastaneDbContext db, HastaneVeri veri) : Contr
     public IActionResult DurumDegistir(int id, string durum)
     {
         var r = db.Randevular.Find(id);
-        if (r != null && Durumlar.Contains(durum))
+        if (r != null && !yetki.BolumunDoktoru(r.DoktorID))
+            TempData["Hata"] = "Bu randevu başka bir bölümün doktoruna ait; değiştiremezsiniz.";
+        else if (r != null && Durumlar.Contains(durum))
         {
             r.Durum = durum;
             db.SaveChanges();
@@ -123,6 +134,11 @@ public class RandevularController(HastaneDbContext db, HastaneVeri veri) : Contr
         var r = db.Randevular.Find(id);
         if (r == null) return NotFound();
         var tarih = r.RandevuTarihi.ToString("yyyy-MM-dd");
+        if (!yetki.BolumunDoktoru(r.DoktorID))
+        {
+            TempData["Hata"] = "Bu randevu başka bir bölümün doktoruna ait; silemezsiniz.";
+            return RedirectToAction(nameof(Index), new { tarih });
+        }
         if (db.Muayeneler.Any(m => m.RandevuID == id))
         {
             TempData["Hata"] = "Bu randevunun muayenesi açılmış; silinemez. Gerekirse durumunu İptal yapın.";
@@ -156,7 +172,7 @@ public class RandevularController(HastaneDbContext db, HastaneVeri veri) : Contr
     public IActionResult Silinmis()
     {
         var liste = db.Database.SqlQueryRaw<SilinmisRandevu>(
-            @"SELECT s.SilinmeID, s.RandevuID, s.RandevuTarihi, s.RandevuSaati, s.SilinmeTarihi,
+            @"SELECT s.SilinmeID, s.RandevuID, s.DoktorID, s.RandevuTarihi, s.RandevuSaati, s.SilinmeTarihi,
                      h.Ad + ' ' + h.Soyad AS Hasta, p.Ad + ' ' + p.Soyad AS Doktor, k.KullaniciAdi AS Silen
               FROM SILINMIS_RANDEVU_KAYITLARI s
               LEFT JOIN HASTA h ON h.HastaID = s.HastaID
@@ -164,6 +180,8 @@ public class RandevularController(HastaneDbContext db, HastaneVeri veri) : Contr
               LEFT JOIN PERSONEL p ON p.PersonelID = d.PersonelID
               LEFT JOIN KULLANICI k ON k.KullaniciID = s.SilenKullaniciID")
             .OrderByDescending(s => s.SilinmeTarihi).ToList();
+        if (yetki.BolumDoktorlari is { } bolumunkiler)
+            liste = liste.Where(s => s.DoktorID is int d && bolumunkiler.Contains(d)).ToList();
         return View(liste);
     }
 
@@ -179,10 +197,10 @@ public class RandevularController(HastaneDbContext db, HastaneVeri veri) : Contr
     private void ListeleriDoldur()
     {
         ViewBag.Hastalar = new SelectList(veri.Hastalar.Where(h => h.AktifMi).OrderBy(h => h.Ad).ThenBy(h => h.Soyad), "HastaID", "AdSoyad");
-        ViewBag.Doktorlar = veri.Doktorlar.Where(d => d.AktifMi)
+        ViewBag.Doktorlar = veri.Doktorlar.Where(d => d.AktifMi && yetki.BolumunDoktoru(d.DoktorID))
             .Select(d => new SelectListItem($"{d.TamAd} · {d.UzmanlikAlani}", d.DoktorID.ToString())).ToList();
     }
 }
 
-public record SilinmisRandevu(int SilinmeID, int RandevuID, DateOnly RandevuTarihi, TimeOnly RandevuSaati,
+public record SilinmisRandevu(int SilinmeID, int RandevuID, int? DoktorID, DateOnly RandevuTarihi, TimeOnly RandevuSaati,
     DateTime SilinmeTarihi, string? Hasta, string? Doktor, string? Silen);
