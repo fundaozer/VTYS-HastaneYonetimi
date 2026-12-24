@@ -118,10 +118,21 @@
                 </div>
                 <button type="submit" class="btn btn-primary w-100 py-2 mt-3">Giriş Yap</button>
             </form>
-            <div class="login-alt">Bu sistem yalnızca yetkili personel içindir.</div>
+            <div class="login-alt" id="altYazi"></div>
         </main>
     </div>
+
     <script>
+        function altYaziyiGuncelle() {
+            var secili = document.querySelector('input[name="rol"]:checked');
+            var ad = document.querySelector('label[for="' + secili.id + '"]').textContent.trim();
+            document.getElementById('altYazi').textContent =
+                'Bu giriş yalnızca ' + ad.toLocaleLowerCase('tr') + ' içindir.';
+        }
+        document.querySelectorAll('input[name="rol"]').forEach(function (r) {
+            r.addEventListener('change', altYaziyiGuncelle);
+        });
+        altYaziyiGuncelle();
         document.getElementById('sifreGoster').addEventListener('click', function () {
             var s = document.getElementById('sifre');
             s.type = s.type === 'password' ? 'text' : 'password';
