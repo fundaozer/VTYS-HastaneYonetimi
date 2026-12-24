@@ -9,7 +9,7 @@
         <div class="card shadow-sm border-0 mb-3">
             <div class="card-header bg-white fw-semibold">💾 Yedek al</div>
             <div class="card-body">
-                <p class="small text-muted">Veritabanının (<b>@vt</b>) tam yedeği SQL Server'ın yedek klasörüne <code>.bak</code> dosyası olarak alınır.</p>
+                <p class="small text-muted">Veritabanının (<b>@vt</b>) tam yedeği <code>sp_FullBackUp</code> prosedürüyle SQL Server'ın yedek klasörüne <code>.bak</code> dosyası olarak alınır.</p>
                 <form asp-action="Al" method="post" class="vstack gap-2">
                     <input name="aciklama" class="form-control" placeholder="Açıklama (ör. Sunum öncesi)" maxlength="120" />
                     <button class="btn btn-primary">💾 Yedekle</button>

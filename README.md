@@ -52,3 +52,11 @@ Veri Aktarımı (CSV dışa/içe), Yedekleme (BACKUP/RESTORE).
   (ClosedXML ve QuestPDF paketleri; `dotnet restore` ile gelir).
 - **Ad / Soyad ile arama raporu** stored procedure ile çalışır: `sp_HastaAra` ve `sp_DoktorRandevuAra`.
   Veritabanında yoksa `SQL/2_rapor_prosedurleri.sql` betiğini bir kez çalıştırın (`CREATE OR ALTER`, veriyi değiştirmez).
+
+## Yedekleme
+
+- **Yedekle** butonu yedeği `sp_FullBackUp` prosedürüyle alır (her yedek ayrı dosya, açıklamasıyla).
+  Prosedür veritabanında yoksa `SQL/3_yedekleme_proseduru.sql` betiğini bir kez çalıştırın.
+  SSMS'ten parametresiz `EXEC sp_FullBackUp;` hocanın örneğindeki gibi `HastaneYonetimDBFull.bak` dosyasına yedek ekler.
+- **Yedekten Dön** seçilen yedeği geri yükler; önce mevcut durumun güvenlik yedeği alınır.
+  Aynı dosyada birden çok yedek varsa doğru olanı (`FILE = sıra`) seçer.
