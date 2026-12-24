@@ -5,6 +5,14 @@
     string? durum = ViewBag.Durum;
     string Link(DateOnly g) => Url.Action("Index", new { tarih = g.ToString("yyyy-MM-dd"), durum, doktorId = ViewBag.DoktorId })!;
     var durumlar = new[] { ("", "Tümü"), ("Planlandi", "Planlandı"), ("Tamamlandi", "Tamamlandı"), ("Gelmedi", "Gelmedi"), ("Iptal", "İptal") };
+    string? bolum = ViewBag.Bolum;
+}
+
+@if (bolum != null)
+{
+    <div class="alert alert-info py-2 small">
+        <b>@bolum</b> bölümünün sekreterisiniz: yalnız bu bölümün doktorlarının randevularını görür ve yönetirsiniz.
+    </div>
 }
 
 

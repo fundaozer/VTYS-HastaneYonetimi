@@ -32,8 +32,11 @@
                 {
                     <tr class="@(s.K.AktifMi ? "" : "text-muted")">
                         <td class="fw-semibold">@s.K.KullaniciAdi</td>
-                        <td>@s.AdSoyad <div class="small text-muted">@s.Gorev</div></td>
-                        <td><span class="badge text-bg-light border">@s.RolAdi</span></td>
+                        <td>@s.AdSoyad <div class="small text-muted">@s.Gorev · @s.BolumAdi</div></td>
+                        <td>
+                            <span class="badge text-bg-light border">@s.RolAdi</span>
+                            @if (s.RolAdi == "Sekreter") { <div class="small text-muted">@s.BolumAdi sekreteri</div> }
+                        </td>
                         <td class="small">@(s.RolAdi == "Admin" ? "Tümü" : s.YetkiSayisi + " tablo")</td>
                         <td class="small">@(s.K.SonGirisTarihi?.ToString("dd.MM.yyyy HH:mm") ?? "—")</td>
                         <td>@if (s.K.AktifMi) { <span class="badge text-bg-success">Aktif</span> } else { <span class="badge text-bg-secondary">Pasif</span> }</td>

@@ -46,6 +46,7 @@
 
         var adSoyad = User.FindFirst("AdSoyad")?.Value ?? User.Identity?.Name ?? "";
         var rolAdi = User.FindFirst("RolAdi")?.Value ?? HastaneYonetimDB.Models.Roller.Ad(User.FindFirst(System.Security.Claims.ClaimTypes.Role)?.Value);
+        if (Yetki.Sekreter && Yetki.BolumAdi != null) { rolAdi = Yetki.BolumAdi + " sekreteri"; }
         var basHarfler = string.Concat(adSoyad.Split(' ', StringSplitOptions.RemoveEmptyEntries).Where(s => !s.EndsWith('.')).TakeLast(2).Select(s => char.ToUpper(s[0])));
     }
     <div class="d-flex">
