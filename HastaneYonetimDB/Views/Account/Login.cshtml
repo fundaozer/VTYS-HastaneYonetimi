@@ -98,7 +98,8 @@
                 <div class="ikonlu-alan">
                     <svg class="ikon" aria-hidden="true"><use href="#i-kilit" /></svg>
                     <input type="password" id="sifre" name="sifre" autocomplete="current-password" required />
-                    <button type="button" class="goz" id="sifreGoster" aria-label="Şifreyi göster"><svg class="ikon"><use href="#i-goz" /></svg></button>
+                    <!-- Şifre başta gizli: üstü çizili göz. Basınca şifre görünür (açık göz), tekrar basınca gizlenir. -->
+                    <button type="button" class="goz" id="sifreGoster" aria-label="Şifreyi göster" aria-pressed="false" title="Şifreyi göster"><svg class="ikon"><use href="#i-goz-kapali" /></svg></button>
                 </div>
 
                 <!-- Güvenlik kontrolü: basit toplama sorusu -->
@@ -136,7 +137,12 @@
         document.getElementById('sifreGoster').addEventListener('click', function () {
             var s = document.getElementById('sifre');
             s.type = s.type === 'password' ? 'text' : 'password';
-            this.setAttribute('aria-label', s.type === 'password' ? 'Şifreyi göster' : 'Şifreyi gizle');
+            var gizli = s.type === 'password';
+            var yazi = gizli ? 'Şifreyi göster' : 'Şifreyi gizle';
+            this.setAttribute('aria-label', yazi);
+            this.setAttribute('title', yazi);
+            this.setAttribute('aria-pressed', gizli ? 'false' : 'true');
+            this.querySelector('use').setAttribute('href', gizli ? '#i-goz-kapali' : '#i-goz');
         });
     </script>
 </body>
