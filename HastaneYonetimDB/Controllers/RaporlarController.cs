@@ -27,6 +27,10 @@ public class RaporlarController(HastaneDbContext db, HastaneVeri veri, YetkiServ
         // Doktor girişi: raporlar yalnız o doktorun hastaları ve kayıtlarıyla hesaplanır;
         // gelir ve oda doluluğu gibi hastane geneli raporlar gösterilmez.
         public bool Doktor;
+        // Bölüm sekreteri: raporlar yalnız bu bölümün hastaları ve kayıtlarıyla hesaplanır (diğer roller: null).
+        public string? Bolum;
+        // Hastane geneli oda doluluğu yalnız süzgeçsiz (yönetici, personel) görünümde vardır
+        public bool Suzgecli => Doktor || Bolum != null;
     }
 
     public IActionResult Index(DateOnly? baslangic, DateOnly? bitis, string? tur, string? ad, string? soyad)
@@ -99,6 +103,11 @@ public class RaporlarController(HastaneDbContext db, HastaneVeri veri, YetkiServ
             }
             else satirlar = satirlar.Where(s => s[0] is int h && veri.Kendisinin(h)).ToList();
         }
+        // Sekreter: yalnız bölümünün randevuları / hastaları kalır
+        else if (yetki.Sekreter)
+            satirlar = tur == "doktor-ara"
+                ? satirlar.Where(s => Equals(s[1], yetki.BolumAdi)).ToList()
+                : satirlar.Where(s => s[0] is int h && veri.Kendisinin(h)).ToList();
         return new Tablo(tur, baslik, sutunlar, satirlar);
     }
 
@@ -124,8 +133,9 @@ public class RaporlarController(HastaneDbContext db, HastaneVeri veri, YetkiServ
     private Model Hesapla(DateOnly? baslangic, DateOnly? bitis)
     {
         var bugun = DateOnly.FromDateTime(DateTime.Today);
-        var m = new Model { Bitis = bitis ?? bugun, Baslangic = baslangic ?? bugun.AddDays(-90), Doktor = yetki.DoktorID != null };
-        // HastaneVeri doktor girişinde zaten yalnız o doktorun randevu, muayene, reçete, tahlil,
+        var m = new Model { Bitis = bitis ?? bugun, Baslangic = baslangic ?? bugun.AddDays(-90), Doktor = yetki.DoktorID != null,
+            Bolum = yetki.Sekreter ? yetki.BolumAdi ?? "-" : null };
+        // HastaneVeri doktor (sekreter) girişinde zaten yalnız o doktorun (bölümün) randevu, muayene, reçete, tahlil,
         // yatış ve hastalarını verir; aşağıdaki raporlar bu listelerden hesaplanır.
         var kendisi = yetki.DoktorID is int dId ? veri.DoktorBul(dId) : null;
         if (m.Baslangic > m.Bitis) (m.Baslangic, m.Bitis) = (m.Bitis, m.Baslangic);
@@ -136,6 +146,11 @@ public class RaporlarController(HastaneDbContext db, HastaneVeri veri, YetkiServ
         var muayeneler = veri.Muayeneler.Where(x => x.MuayeneTarihi >= bas && x.MuayeneTarihi <= son).ToList();
         var faturalar = veri.Faturalar.Where(f => f.Durum != "Iptal" && f.FaturaTarihi >= m.Baslangic && f.FaturaTarihi <= m.Bitis).ToList();
         var odemeler = db.Odemeler.AsNoTracking().Where(o => o.OdemeTarihi >= bas && o.OdemeTarihi <= son).ToList();
+        if (m.Suzgecli)
+        {
+            var faturaIdleri = veri.Faturalar.Select(f => f.FaturaID).ToHashSet();
+            odemeler = odemeler.Where(o => faturaIdleri.Contains(o.FaturaID)).ToList();
+        }
 
         m.HastaSayisi = veri.Hastalar.Count(h => h.AktifMi);
         m.YeniHasta = veri.Hastalar.Count(h => h.KayitTarihi >= bas && h.KayitTarihi <= son);
@@ -149,7 +164,7 @@ public class RaporlarController(HastaneDbContext db, HastaneVeri veri, YetkiServ
 
         // 1) Bölümlere göre randevu ve muayene
         m.Tablolar["bolum"] = new Tablo("bolum", "Bölümlere göre randevu", ["Bölüm", "Randevu", "Gelen (tamamlanan)", "Gelmedi", "İptal"],
-            veri.Bolumler.Where(b => !m.Doktor || b.BolumID == kendisi?.BolumID).Select(b =>
+            veri.Bolumler.Where(b => !m.Suzgecli || b.BolumID == (m.Doktor ? kendisi?.BolumID : yetki.SekreterBolumID)).Select(b =>
             {
                 var rb = randevular.Where(r => veri.DoktorBul(r.DoktorID)?.BolumID == b.BolumID).ToList();
                 return new object?[] { b.BolumAdi, rb.Count, rb.Count(r => r.Durum == "Tamamlandi"), rb.Count(r => r.Durum == "Gelmedi"), rb.Count(r => r.Durum == "Iptal") };
@@ -173,7 +188,7 @@ public class RaporlarController(HastaneDbContext db, HastaneVeri veri, YetkiServ
                           where a.AmeliyatTarihi >= bas && a.AmeliyatTarihi <= son
                           select ad.DoktorID).ToList();
         m.Tablolar["doktor"] = new Tablo("doktor", m.Doktor ? "Performansım" : "Doktor performansı", ["Doktor", "Bölüm", "Randevu", "Muayene", "Ameliyat", "Yatan hasta (şu an)"],
-            veri.Doktorlar.Where(d => !m.Doktor || d.DoktorID == kendisi?.DoktorID).Select(d => new object?[]
+            veri.GorunenDoktorlar.Where(d => !m.Doktor || d.DoktorID == kendisi?.DoktorID).Select(d => new object?[]
             {
                 d.TamAd, veri.BolumAdi(d.BolumID),
                 randevular.Count(r => r.DoktorID == d.DoktorID),
@@ -215,7 +230,7 @@ public class RaporlarController(HastaneDbContext db, HastaneVeri veri, YetkiServ
 
         // 7) Oda doluluğu (yatak bazında)
         var aktif = veri.Yatislar.Where(y => y.TaburcuTarihi == null).GroupBy(y => y.OdaID).ToDictionary(g => g.Key, g => g.Count());
-        if (!m.Doktor)
+        if (!m.Suzgecli)
         m.Tablolar["oda"] = new Tablo("oda", "Oda türlerine göre doluluk", ["Oda türü", "Oda", "Yatak", "Dolu yatak", "Doluluk %"],
             veri.Odalar.Where(o => o.OdaTuru != "Ameliyathane").GroupBy(o => o.OdaTuru).Select(g =>
             {

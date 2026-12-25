@@ -7,14 +7,23 @@ using Microsoft.EntityFrameworkCore;
 namespace HastaneYonetimDB.Controllers;
 
 [Yetki(Tablolar.Hasta)]
-public class HastalarController(HastaneDbContext db, HastaneVeri veri) : Controller
+public class HastalarController(HastaneDbContext db, HastaneVeri veri, YetkiServisi yetki) : Controller
 {
+    // Doktor ve bölüm sekreteri yalnız kendi hastalarının kartına ve düzenlemesine erişir
+    private IActionResult HastaSizinDegil()
+    {
+        TempData["Hata"] = yetki.Sekreter
+            ? $"Bu hastanın {yetki.BolumAdi} bölümünde kaydı yok. Hastaya randevu verdiğinizde listenizde görünür."
+            : "Bu hasta sizin hastanız değil; kartını yalnız hastanın doktoru görebilir.";
+        return RedirectToAction(nameof(Index));
+    }
+
     // GET /Hastalar?ara=ali → liste + arama (SQL'de WHERE ... LIKE olarak çalışır)
     public IActionResult Index(string? ara)
     {
         var sorgu = db.Hastalar.AsNoTracking();
-        // Doktor yalnız kendi hastalarını görür (randevusu, yatışı ya da ameliyatı olan)
-        if (veri.DoktorunHastalari is { } hastalarim)
+        // Doktor kendi, sekreter bölümünün hastalarını görür (randevusu, yatışı ya da ameliyatı olan)
+        if (veri.ErisilenHastalar is { } hastalarim)
         {
             var idler = hastalarim.ToList();
             sorgu = sorgu.Where(h => idler.Contains(h.HastaID));
@@ -36,11 +45,7 @@ public class HastalarController(HastaneDbContext db, HastaneVeri veri) : Control
     {
         var hasta = db.Hastalar.AsNoTracking().FirstOrDefault(h => h.HastaID == id);
         if (hasta == null) return NotFound();
-        if (!veri.Kendisinin(id))
-        {
-            TempData["Hata"] = "Bu hasta sizin hastanız değil; kartını yalnız hastanın doktoru görebilir.";
-            return RedirectToAction(nameof(Index));
-        }
+        if (!veri.Kendisinin(id)) return HastaSizinDegil();
         return View(hasta);
     }
 
@@ -58,7 +63,8 @@ public class HastalarController(HastaneDbContext db, HastaneVeri veri) : Control
     public IActionResult Duzenle(int id)
     {
         var hasta = db.Hastalar.AsNoTracking().FirstOrDefault(h => h.HastaID == id);
-        return hasta == null ? NotFound() : View(hasta);
+        if (hasta == null) return NotFound();
+        return veri.Kendisinin(id) ? View(hasta) : HastaSizinDegil();
     }
 
     // POST /Hastalar/Duzenle/3 → UPDATE
@@ -69,6 +75,7 @@ public class HastalarController(HastaneDbContext db, HastaneVeri veri) : Control
     {
         var hasta = db.Hastalar.Find(id);
         if (hasta == null) return NotFound();
+        if (!veri.Kendisinin(id)) return HastaSizinDegil();
         if (db.Hastalar.Any(h => h.TCNo == form.TCNo && h.HastaID != id))
             ModelState.AddModelError(nameof(Hasta.TCNo), "Bu TC kimlik no ile kayıtlı başka hasta var");
         form.HastaID = id;
@@ -101,6 +108,7 @@ public class HastalarController(HastaneDbContext db, HastaneVeri veri) : Control
     {
         var hasta = db.Hastalar.Find(id);
         if (hasta == null) return NotFound();
+        if (!veri.Kendisinin(id)) return HastaSizinDegil();
         hasta.AktifMi = !hasta.AktifMi;
         db.SaveChanges();
         TempData["Mesaj"] = $"{hasta.AdSoyad} {(hasta.AktifMi ? "yeniden aktif edildi" : "pasife alındı")}.";
@@ -115,7 +123,8 @@ public class HastalarController(HastaneDbContext db, HastaneVeri veri) : Control
     {
         // SQL'deki UNIQUE (TCNo) kısıtının ekrandaki karşılığı
         if (db.Hastalar.Any(h => h.TCNo == hasta.TCNo))
-            ModelState.AddModelError(nameof(Hasta.TCNo), "Bu TC kimlik no ile kayıtlı hasta var");
+            ModelState.AddModelError(nameof(Hasta.TCNo), "Bu TC kimlik no ile kayıtlı hasta var" +
+                (yetki.Sekreter ? "; Yeni Randevu ekranındaki listeden seçebilirsiniz" : ""));
 
         if (!ModelState.IsValid) return View(hasta);
 
@@ -135,6 +144,12 @@ public class HastalarController(HastaneDbContext db, HastaneVeri veri) : Control
             return View(hasta);
         }
 
+        // Sekreterin listesine hasta, bölümden randevu alınca girer: kayıttan sonra randevu ekranı açılır
+        if (yetki.Sekreter && yetki.Var(Tablolar.Randevu, Islem.Ekleme))
+        {
+            TempData["Mesaj"] = $"{hasta.AdSoyad} kaydedildi. Şimdi randevusunu verin.";
+            return RedirectToAction("Yeni", "Randevular", new { hastaId = hasta.HastaID });
+        }
         TempData["Mesaj"] = $"{hasta.AdSoyad} kaydedildi.";
         return RedirectToAction(nameof(Detay), new { id = hasta.HastaID });
     }

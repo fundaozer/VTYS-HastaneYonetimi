@@ -136,6 +136,10 @@
                 {
                     <div class="alert alert-info py-2 small">Kişisel görünüm: yalnız <b>size ait</b> hastaları ve kayıtları görüyorsunuz.</div>
                 }
+                @if (Yetki.Sekreter && Yetki.BolumAdi != null && aktif is "Hastalar" or "Receteler" or "Yatislar" or "Ameliyatlar" or "Faturalar" or "Raporlar")
+                {
+                    <div class="alert alert-info py-2 small">Bölüm görünümü: yalnız <b>@Yetki.BolumAdi</b> bölümünün hastalarını ve kayıtlarını görüyorsunuz.</div>
+                }
                 @RenderBody()
             </main>
         </div>
