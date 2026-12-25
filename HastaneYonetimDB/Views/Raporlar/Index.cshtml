@@ -10,11 +10,11 @@
     var enCok = Math.Max(1, bolumSatirlari.Select(s => (int)s[1]!).DefaultIfEmpty(0).Max());
     // Arama yapıldıysa sayfa arama sekmesiyle açılır
     var aktifSekme = Model.Arama is null ? "genel" : "arama";
-    // Doktor girişinde hastane geneli raporlar (gelir, odalar) yoktur; o sekmeler gösterilmez
+    // Doktorda gelir ve odalar, bölüm sekreterinde odalar (hastane geneli) sekmesi gösterilmez
     var sekmeler = new[] {
         ("genel", "Genel Bakış"), ("arama", "Ad/Soyad Arama"), ("randevu", Model.Doktor ? "Randevularım" : "Randevu ve Doktor"),
         ("gelir", "Gelir"), ("tibbi", "Tıbbi"), ("odalar", "Odalar") }
-        .Where(s => !Model.Doktor || s.Item1 is not ("gelir" or "odalar")).ToArray();
+        .Where(s => !(Model.Doktor && s.Item1 == "gelir") && !(Model.Suzgecli && s.Item1 == "odalar")).ToArray();
     string Gizle(string sekme) => sekme == aktifSekme ? "" : "d-none";
     string Hucre(object? d) => d switch { decimal m => Gorunum.Para(m), _ => HastaneYonetimDB.Services.RaporDosyasi.Metin(d) };
     // Her raporun başlığında: ekrandaki raporu Excel, PDF veya CSV olarak kaydet (ödev 4d)
@@ -123,7 +123,7 @@
 <div class="@Gizle("genel")" data-panel="genel">
     <div class="rapor-kutular mb-3">
         @foreach (var (baslik, deger, renk) in new[] {
-            (Model.Doktor ? "Hastalarım" : "Aktif hasta", Model.HastaSayisi.ToString(), "primary"), ("Dönemde yeni hasta", Model.YeniHasta.ToString(), "primary"),
+            (Model.Doktor ? "Hastalarım" : Model.Bolum != null ? "Bölümün hastaları" : "Aktif hasta", Model.HastaSayisi.ToString(), "primary"), ("Dönemde yeni hasta", Model.YeniHasta.ToString(), "primary"),
             ("Randevu", Model.Randevu.ToString(), "info"), ("Muayene", Model.Muayene.ToString(), "info"),
             ("Kesilen fatura", Gorunum.Para(Model.FaturaToplami), "success"), ("Tahsilat", Gorunum.Para(Model.Tahsilat), "success") }
             .Where(k => !Model.Doktor || k.Item3 != "success"))
@@ -161,7 +161,7 @@
                 </div>
             </div>
         </div>
-        @if (!Model.Doktor)
+        @if (!Model.Suzgecli)
         {
         <div class="col-lg-6">
             <div class="card shadow-sm border-0 h-100">
@@ -287,7 +287,7 @@
 </div>
 </div>
  
-@* 6. ODALAR (doktora gösterilmez) *@
+@* 6. ODALAR (doktora ve sekretere gösterilmez) *@
 @if (Model.Tablolar.ContainsKey("oda"))
 {
 <div class="@Gizle("odalar")" data-panel="odalar">

@@ -28,7 +28,7 @@
                         <span class="fs-5 fw-bold">@o.OdaNo</span>
                         <span class="badge text-bg-@renk">@yazi</span>
                     </div>
-                    <div class="small text-muted">@Gorunum.OdaTuru(o.OdaTuru) · @(o.OdaTuru == "Ameliyathane" ? "" : yatanlar.Count + "/")@o.Kapasite kişilik</div>
+                    <div class="small text-muted">@Gorunum.OdaTuru(o.OdaTuru) · @(o.OdaTuru == "Ameliyathane" ? "" : Veri.OdadaYatan(o.OdaID) + "/")@o.Kapasite kişilik</div>
                     @foreach (var yatan in yatanlar) { <div class="small mt-1">🛏️ @Veri.HastaBul(yatan.HastaID)?.AdSoyad</div> }
                 </div>
             </div>

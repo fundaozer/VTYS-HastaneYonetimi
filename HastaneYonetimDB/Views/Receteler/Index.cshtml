@@ -38,7 +38,7 @@
                     </table>
                     <div class="d-flex justify-content-between small text-muted">
                         <span>Yazan: @d?.TamAd</span>
-                        <a asp-controller="Muayeneler" asp-action="Detay" asp-route-id="@r.MuayeneID">Muayeneye git →</a>
+                        @if (Yetki.Var(Tablolar.Muayene)) { <a asp-controller="Muayeneler" asp-action="Detay" asp-route-id="@r.MuayeneID">Muayeneye git →</a> }
                     </div>
                 </div>
             </div>

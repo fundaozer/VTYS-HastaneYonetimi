@@ -88,16 +88,18 @@ public class YetkiServisi
     public bool Yonetici => _kullanici.IsInRole(Roller.Yonetici);
 
     // Bölüm sekreteri: ROL = Sekreter olan kullanıcı, personel kaydındaki bölümün sekreteridir
-    // ve yalnız o bölümün doktorlarının randevularıyla çalışır.
+    // ve yalnız o bölümün doktorlarının hastaları ve kayıtlarıyla çalışır.
     public bool Sekreter => _kullanici.FindFirstValue("RolAdi") == "Sekreter";
     public string? BolumAdi => _bolum.Value?.BolumAdi;
+    // Sekreterin bölümü (personel kaydı yoksa -1: hiçbir şey görmez); diğer roller için null.
+    public int? SekreterBolumID => Sekreter ? _bolum.Value?.BolumID ?? -1 : null;
 
     // Doktor girişi: yalnız kendi hastaları ve kayıtları gösterilir (kişisel görünüm).
     public bool Doktor => _kullanici.FindFirstValue("RolAdi") == "Doktor";
     // Doktor için kendi DOKTOR kaydının ID'si (kaydı yoksa -1: hiçbir şey görmez); diğer roller için null.
     public int? DoktorID => _doktorId.Value;
 
-    // Randevularına erişilen doktorlar: doktor için yalnız kendisi, sekreter için bölümündeki
+    // Kayıtlarına erişilen doktorlar: doktor için yalnız kendisi, sekreter için bölümündeki
     // doktorlar; yönetici ve diğer roller için null (süzgeç yok).
     public IReadOnlySet<int>? ErisilenDoktorlar => _bolumDoktorlari.Value;
     public bool DoktoraErisir(int doktorId) => _bolumDoktorlari.Value?.Contains(doktorId) ?? true;

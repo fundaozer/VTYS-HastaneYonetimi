@@ -7,7 +7,7 @@
     {
         ("Toplam Hasta", Veri.Hastalar.Count(h => h.AktifMi).ToString(), "primary", "Hastalar", "hasta"),
         ("Bugünkü Randevular", bugunku.Count(r => r.Durum != "Iptal").ToString(), "success", "Randevular", "takvim"),
-        ("Aktif Doktor", Veri.Doktorlar.Count(d => d.AktifMi).ToString(), "warning", "Doktorlar", "doktor"),
+        ("Aktif Doktor", Veri.GorunenDoktorlar.Count(d => d.AktifMi).ToString(), "warning", "Doktorlar", "doktor"),
         ("Bekleyen Lab Testi", Veri.LabTalepleri.Count(t => t.Durum != "Sonuclandi" && t.Durum != "Iptal").ToString(), "danger", "Laboratuvar", "tup"),
     };
     var sonHastalar = Veri.Hastalar.OrderByDescending(h => h.KayitTarihi).Take(4).ToList();
