@@ -7,12 +7,18 @@ using Microsoft.EntityFrameworkCore;
 namespace HastaneYonetimDB.Controllers;
 
 [Yetki(Tablolar.Hasta)]
-public class HastalarController(HastaneDbContext db) : Controller
+public class HastalarController(HastaneDbContext db, HastaneVeri veri) : Controller
 {
     // GET /Hastalar?ara=ali → liste + arama (SQL'de WHERE ... LIKE olarak çalışır)
     public IActionResult Index(string? ara)
     {
         var sorgu = db.Hastalar.AsNoTracking();
+        // Doktor yalnız kendi hastalarını görür (randevusu, yatışı ya da ameliyatı olan)
+        if (veri.DoktorunHastalari is { } hastalarim)
+        {
+            var idler = hastalarim.ToList();
+            sorgu = sorgu.Where(h => idler.Contains(h.HastaID));
+        }
         if (!string.IsNullOrWhiteSpace(ara))
         {
             ara = ara.Trim();
@@ -30,6 +36,11 @@ public class HastalarController(HastaneDbContext db) : Controller
     {
         var hasta = db.Hastalar.AsNoTracking().FirstOrDefault(h => h.HastaID == id);
         if (hasta == null) return NotFound();
+        if (!veri.Kendisinin(id))
+        {
+            TempData["Hata"] = "Bu hasta sizin hastanız değil; kartını yalnız hastanın doktoru görebilir.";
+            return RedirectToAction(nameof(Index));
+        }
         return View(hasta);
     }
 

@@ -14,15 +14,16 @@ namespace HastaneYonetimDB.Controllers;
 [Authorize(Roles = Roller.Yonetici)]
 public class KullanicilarController(HastaneDbContext db) : Controller
 {
-    public record Satir(Kullanici K, string AdSoyad, string Gorev, string RolAdi, int YetkiSayisi);
+    public record Satir(Kullanici K, string AdSoyad, string Gorev, string BolumAdi, string RolAdi, int YetkiSayisi);
 
     public IActionResult Index()
     {
         var liste = (from k in db.Kullanicilar.AsNoTracking()
                      join p in db.Personeller on k.PersonelID equals p.PersonelID
                      join r in db.Roller on k.RolID equals r.RolID
+                     join b in db.Bolumler on p.BolumID equals b.BolumID
                      orderby k.KullaniciAdi
-                     select new Satir(k, p.Ad + " " + p.Soyad, p.Gorev, r.RolAdi,
+                     select new Satir(k, p.Ad + " " + p.Soyad, p.Gorev, b.BolumAdi, r.RolAdi,
                          db.KullaniciYetkileri.Count(y => y.KullaniciID == k.KullaniciID))).ToList();
         ViewBag.Kurulum = VeritabaniKullaniciDogrulama.KurulumModu(db);
         return View(liste);
@@ -158,15 +159,17 @@ public class KullanicilarController(HastaneDbContext db) : Controller
         (from k in db.Kullanicilar.AsNoTracking()
          join p in db.Personeller on k.PersonelID equals p.PersonelID
          join r in db.Roller on k.RolID equals r.RolID
+         join b in db.Bolumler on p.BolumID equals b.BolumID
          where k.KullaniciID == id
-         select new Satir(k, p.Ad + " " + p.Soyad, p.Gorev, r.RolAdi, 0)).FirstOrDefault();
+         select new Satir(k, p.Ad + " " + p.Soyad, p.Gorev, b.BolumAdi, r.RolAdi, 0)).FirstOrDefault();
 
     private void ListeleriDoldur()
     {
         var hesapli = db.Kullanicilar.Select(k => k.PersonelID).ToList();
+        var bolumler = db.Bolumler.AsNoTracking().ToDictionary(b => b.BolumID, b => b.BolumAdi);
         ViewBag.Personeller = db.Personeller.AsNoTracking().Where(p => p.AktifMi && !hesapli.Contains(p.PersonelID))
             .OrderBy(p => p.Ad).ThenBy(p => p.Soyad).ToList()
-            .Select(p => new SelectListItem($"{p.Ad} {p.Soyad} · {p.Gorev}", p.PersonelID.ToString())).ToList();
+            .Select(p => new SelectListItem($"{p.Ad} {p.Soyad} · {p.Gorev} · {bolumler.GetValueOrDefault(p.BolumID)}", p.PersonelID.ToString())).ToList();
         ViewBag.Roller = db.Roller.AsNoTracking().OrderBy(r => r.RolID).ToList();
     }
 }

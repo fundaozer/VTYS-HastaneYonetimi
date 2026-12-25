@@ -15,6 +15,13 @@ public class AmeliyatlarController(HastaneDbContext db, HastaneVeri veri) : Cont
     public IActionResult Index(string? durum)
     {
         var sorgu = db.Ameliyatlar.AsNoTracking();
+        // Doktor yalnız ekibinde olduğu ameliyatları görür (AMELIYAT_DOKTOR)
+        if (veri.DoktorunAmeliyatlari is { } ameliyatlarim)
+        {
+            var idler = ameliyatlarim.ToList();
+            sorgu = sorgu.Where(a => idler.Contains(a.AmeliyatID));
+        }
+        var sayilar = sorgu.GroupBy(a => a.Durum).Select(g => new { g.Key, Sayi = g.Count() }).ToDictionary(x => x.Key, x => x.Sayi);
         if (!string.IsNullOrEmpty(durum)) sorgu = sorgu.Where(a => a.Durum == durum);
         var ameliyatlar = sorgu.OrderByDescending(a => a.AmeliyatTarihi).ToList();
         var ekip = db.AmeliyatDoktorlari.AsNoTracking().ToList();
@@ -29,8 +36,7 @@ public class AmeliyatlarController(HastaneDbContext db, HastaneVeri veri) : Cont
         }).ToList();
 
         ViewBag.Durum = durum;
-        ViewBag.Sayilar = db.Ameliyatlar.GroupBy(a => a.Durum).Select(g => new { g.Key, Sayi = g.Count() })
-            .ToDictionary(x => x.Key, x => x.Sayi);
+        ViewBag.Sayilar = sayilar;
         return View(liste);
     }
 }
