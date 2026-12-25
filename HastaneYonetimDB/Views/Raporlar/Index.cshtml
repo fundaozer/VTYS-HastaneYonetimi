@@ -5,7 +5,15 @@
     var doluluk = Model.ToplamYatak == 0 ? 0 : 100 * Model.AktifYatis / Model.ToplamYatak;
     var toplamRandevu = Math.Max(1, Model.RandevuDurumlari.Sum(x => x.Sayi));
     var bolum = Model.Tablolar["bolum"];
-    var enCok = Math.Max(1, bolum.Satirlar.Max(s => (int)s[1]!));
+    // Bilgi İşlem hasta bakmadığı için randevu grafiğinde gösterilmez
+    var bolumSatirlari = bolum.Satirlar.Where(s => s[0]?.ToString() != "Bilgi İşlem").ToList();
+    var enCok = Math.Max(1, bolumSatirlari.Select(s => (int)s[1]!).DefaultIfEmpty(0).Max());
+    // Arama yapıldıysa sayfa arama sekmesiyle açılır
+    var aktifSekme = Model.Arama is null ? "genel" : "arama";
+    var sekmeler = new[] {
+        ("genel", "Genel Bakış"), ("arama", "Ad/Soyad Arama"), ("randevu", "Randevu ve Doktor"),
+        ("gelir", "Gelir"), ("tibbi", "Tıbbi"), ("odalar", "Odalar") };
+    string Gizle(string sekme) => sekme == aktifSekme ? "" : "d-none";
     string Hucre(object? d) => d switch { decimal m => Gorunum.Para(m), _ => HastaneYonetimDB.Services.RaporDosyasi.Metin(d) };
     // Her raporun başlığında: ekrandaki raporu Excel, PDF veya CSV olarak kaydet (ödev 4d)
     void Indir(string rapor)
@@ -18,8 +26,78 @@
             }
         </span>
     }
+    // Tablo biçimindeki raporların ortak görünümü
+    void Tablo(string anahtar)
+    {
+        var t = Model.Tablolar[anahtar];
+        <div class="card shadow-sm border-0 h-100">
+            <div class="card-header bg-white fw-semibold d-flex justify-content-between">
+                <span>@t.Baslik</span>
+                @{
+                    Indir(anahtar);
+                }
+            </div>
+            <div class="card-body p-0 table-responsive">
+                <table class="table table-sm align-middle mb-0">
+                    <thead class="table-light">
+                        <tr>@for (int i = 0; i < t.Sutunlar.Length; i++) {
+                            <th class="@(i > 0 && t.Satirlar.FirstOrDefault()?[i] is int or decimal ? "text-end" : "")">@t.Sutunlar[i]</th>
+                        }
+                    </tr>
+                </thead>
+                <tbody>
+                    @if (t.Satirlar.Count == 0)
+                    {
+                        <tr><td colspan="@t.Sutunlar.Length" class="text-center text-muted py-3 small">Bu dönemde kayıt yok</td></tr>
+                    }
+                    @foreach (var s in t.Satirlar)
+                    {
+                        <tr>@for (int i = 0; i < s.Length; i++) {
+                            <td class="@(s[i] is int or decimal ? "text-end" : "")">@Hucre(s[i])</td>
+                        }
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+</div>
+    }
 }
+ 
+<style>
+    .rapor-sekmeler {
+        display: flex;
+        flex-wrap: wrap;
+        gap: .25rem;
+        border-bottom: 1px solid #d9e5e3;
+        margin-bottom: 1rem;
+    }
 
+    .rapor-sekme {
+        background: none;
+        border: 0;
+        border-bottom: 3px solid transparent;
+        padding: .6rem .9rem;
+        color: #5f7470;
+    }
+
+        .rapor-sekme:hover {
+            color: var(--bs-primary);
+        }
+
+        .rapor-sekme.aktif {
+            color: var(--bs-primary);
+            border-bottom-color: var(--bs-primary);
+            font-weight: 600;
+        }
+
+    .rapor-kutular {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+        gap: 1rem;
+    }
+</style>
+ 
 <form method="get" class="card shadow-sm border-0 mb-3 d-print-none">
     <div class="card-body d-flex flex-wrap gap-2 align-items-end">
         <div><label class="form-label small text-muted mb-1">Başlangıç</label><input type="date" name="baslangic" value="@aralik.baslangic" class="form-control" /></div>
@@ -27,146 +105,201 @@
         <button class="btn btn-primary">Uygula</button>
         <a href="?baslangic=@DateTime.Today.AddDays(-30).ToString("yyyy-MM-dd")&bitis=@DateTime.Today.ToString("yyyy-MM-dd")" class="btn btn-outline-secondary">Son 30 gün</a>
         <a href="?baslangic=@DateTime.Today.Year-01-01&bitis=@DateTime.Today.ToString("yyyy-MM-dd")" class="btn btn-outline-secondary">Bu yıl</a>
-        <button type="button" class="btn btn-outline-secondary ms-auto" onclick="window.print()">🖨️ Yazdır</button>
     </div>
 </form>
-@* Ödev 4c: metin kutusuna girilen Ad/Soyad ile stored procedure raporu (sp_HastaAra, sp_DoktorRandevuAra) *@
-<div class="card shadow-sm border-0 mb-3">
-    <div class="card-header bg-white fw-semibold">🔎 Ad / Soyad ile arama raporu <span class="small text-muted fw-normal">(stored procedure)</span></div>
-    <div class="card-body">
-        <form method="get" class="d-flex flex-wrap gap-2 align-items-end d-print-none">
-            <input type="hidden" name="baslangic" value="@aralik.baslangic" />
-            <input type="hidden" name="bitis" value="@aralik.bitis" />
-            <div>
-                <label class="form-label small text-muted mb-1">Rapor</label>
-                <select name="tur" class="form-select">
-                    <option value="hasta-ara" selected="@(Model.AramaTuru == "hasta-ara")">Hasta arama (sp_HastaAra)</option>
-                    <option value="doktor-ara" selected="@(Model.AramaTuru == "doktor-ara")">Doktora göre randevular (sp_DoktorRandevuAra)</option>
-                </select>
-            </div>
-            <div><label class="form-label small text-muted mb-1">Ad</label><input name="ad" value="@Model.Ad" class="form-control" placeholder="ör. Ahmet" /></div>
-            <div><label class="form-label small text-muted mb-1">Soyad</label><input name="soyad" value="@Model.Soyad" class="form-control" placeholder="ör. Kara" /></div>
-            <button class="btn btn-primary">Ara</button>
-        </form>
-        <div class="small text-muted mt-2 d-print-none">Yalnız ad, yalnız soyad ya da ikisi birlikte aranabilir; boş bırakılırsa tüm kayıtlar listelenir. Doktor raporu üstteki tarih aralığını kullanır.</div>
-    </div>
-    @if (Model.Arama is { } ar)
+ 
+<div class="rapor-sekmeler d-print-none">
+    @foreach (var (kod, ad) in sekmeler)
     {
-        <div class="card-header bg-white border-top d-flex justify-content-between">
-            <span class="fw-semibold">@ar.Baslik <span class="badge text-bg-secondary">@ar.Satirlar.Count kayıt</span></span>
-            <span class="small d-print-none text-nowrap">
-                ⬇
-                @foreach (var (bicim, yazi) in new[] { ("xlsx", "Excel"), ("pdf", "PDF"), ("csv", "CSV") })
-                {
-                    <a href="@Url.Action("AramaIndir", new { tur = Model.AramaTuru, ad = Model.Ad, soyad = Model.Soyad, aralik.baslangic, aralik.bitis, bicim })" class="ms-1">@yazi</a>
-                }
-            </span>
+        <button type="button" class="rapor-sekme @(kod == aktifSekme ? "aktif" : "")" data-sekme="@kod">@ad</button>
+    }
+</div>
+ 
+<p class="small text-muted d-none d-print-block">Dönem: @Model.Baslangic.ToString("dd.MM.yyyy") – @Model.Bitis.ToString("dd.MM.yyyy")</p>
+ 
+@* 1. GENEL BAKIŞ *@
+<div class="@Gizle("genel")" data-panel="genel">
+    <div class="rapor-kutular mb-3">
+        @foreach (var (baslik, deger, renk) in new[] {
+            ("Aktif hasta", Model.HastaSayisi.ToString(), "primary"), ("Dönemde yeni hasta", Model.YeniHasta.ToString(), "primary"),
+            ("Randevu", Model.Randevu.ToString(), "info"), ("Muayene", Model.Muayene.ToString(), "info"),
+            ("Kesilen fatura", Gorunum.Para(Model.FaturaToplami), "success"), ("Tahsilat", Gorunum.Para(Model.Tahsilat), "success") })
+        {
+            <div class="card stat-card shadow-sm h-100" style="border-left-color: var(--bs-@renk)">
+                <div class="card-body d-block py-3"><div class="text-muted small">@baslik</div><div class="fs-5 fw-bold text-nowrap">@deger</div></div>
+            </div>
+        }
+    </div>
+    <div class="row g-3">
+        <div class="col-lg-6">
+            <div class="card shadow-sm border-0 h-100">
+                <div class="card-header bg-white fw-semibold">Randevu durumları</div>
+                <div class="card-body">
+                    @if (Model.RandevuDurumlari.Count == 0)
+                    {
+                        <p class="text-muted small mb-0">Bu dönemde randevu yok.</p>
+                    }
+                    else
+                    {
+                        <div class="progress mb-3" style="height:24px">
+                            @foreach (var (durum, sayi) in Model.RandevuDurumlari)
+                            {
+                                var (yazi, renk) = Gorunum.Durum(durum);
+                                <div class="progress-bar bg-@renk" style="width:@((100.0 * sayi / toplamRandevu).ToString(System.Globalization.CultureInfo.InvariantCulture))%" title="@yazi: @sayi"></div>
+                            }
+                        </div>
+                        <div class="d-flex flex-wrap gap-3 small">
+                            @foreach (var (durum, sayi) in Model.RandevuDurumlari)
+                            {
+                                <span><partial name="_Durum" model="durum" /> @sayi</span>
+                            }
+                        </div>
+                    }
+                </div>
+            </div>
         </div>
-        <div class="card-body p-0 table-responsive">
-            <table class="table table-sm align-middle mb-0">
-                <thead class="table-light"><tr>@foreach (var c in ar.Sutunlar) { <th>@c</th> }</tr></thead>
+        <div class="col-lg-6">
+            <div class="card shadow-sm border-0 h-100">
+                <div class="card-header bg-white fw-semibold">Yatak doluluk oranı (şu an)</div>
+                <div class="card-body d-flex align-items-center gap-4">
+                    <div class="doluluk" style="--yuzde:@doluluk">@doluluk%</div>
+                    <div class="small text-muted">@Model.AktifYatis / @Model.ToplamYatak yatak dolu<br />Ameliyathane hariç, yatan hasta sayısına göre</div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+ 
+@* 2. AD/SOYAD ARAMA - Ödev 4c: metin kutusuna girilen Ad/Soyad ile stored procedure raporu (sp_HastaAra, sp_DoktorRandevuAra) *@
+<div class="@Gizle("arama")" data-panel="arama">
+    <div class="card shadow-sm border-0">
+        <div class="card-header bg-white fw-semibold">🔎 Ad / Soyad ile arama raporu <span class="small text-muted fw-normal">(stored procedure)</span></div>
+        <div class="card-body">
+            <form method="get" class="d-flex flex-wrap gap-2 align-items-end d-print-none">
+                <input type="hidden" name="baslangic" value="@aralik.baslangic" />
+                <input type="hidden" name="bitis" value="@aralik.bitis" />
+                <div>
+                    <label class="form-label small text-muted mb-1">Rapor</label>
+                    <select name="tur" class="form-select">
+                        <option value="hasta-ara" selected="@(Model.AramaTuru == "hasta-ara")">Hasta arama (sp_HastaAra)</option>
+                        <option value="doktor-ara" selected="@(Model.AramaTuru == "doktor-ara")">Doktora göre randevular (sp_DoktorRandevuAra)</option>
+                    </select>
+                </div>
+                <div><label class="form-label small text-muted mb-1">Ad</label><input name="ad" value="@Model.Ad" class="form-control" placeholder="ör. Ahmet" /></div>
+                <div><label class="form-label small text-muted mb-1">Soyad</label><input name="soyad" value="@Model.Soyad" class="form-control" placeholder="ör. Kara" /></div>
+                <button class="btn btn-primary">Ara</button>
+            </form>
+            <div class="small text-muted mt-2 d-print-none">Yalnız ad, yalnız soyad ya da ikisi birlikte aranabilir; boş bırakılırsa tüm kayıtlar listelenir. Doktor raporu üstteki tarih aralığını kullanır.</div>
+        </div>
+        @if (Model.Arama is { } ar)
+        {
+            <div class="card-header bg-white border-top d-flex justify-content-between">
+                <span class="fw-semibold">@ar.Baslik <span class="badge text-bg-secondary">@ar.Satirlar.Count kayıt</span></span>
+                <span class="small d-print-none text-nowrap">
+                    ⬇
+                    @foreach (var (bicim, yazi) in new[] { ("xlsx", "Excel"), ("pdf", "PDF"), ("csv", "CSV") })
+                    {
+                        <a href="@Url.Action("AramaIndir", new { tur = Model.AramaTuru, ad = Model.Ad, soyad = Model.Soyad, aralik.baslangic, aralik.bitis, bicim })" class="ms-1">@yazi</a>
+                    }
+                </span>
+            </div>
+            <div class="card-body p-0 table-responsive">
+                <table class="table table-sm align-middle mb-0">
+                    <thead class="table-light"><tr>@foreach (var c in ar.Sutunlar) {
+                        <th>@c</th>
+                    }
+                </tr></thead>
                 <tbody>
-                    @if (ar.Satirlar.Count == 0) { <tr><td colspan="@ar.Sutunlar.Length" class="text-center text-muted py-3 small">Aramaya uyan kayıt yok</td></tr> }
+                    @if (ar.Satirlar.Count == 0)
+                    {
+                        <tr><td colspan="@ar.Sutunlar.Length" class="text-center text-muted py-3 small">Aramaya uyan kayıt yok</td></tr>
+                    }
                     @foreach (var sa in ar.Satirlar)
                     {
-                        <tr>@foreach (var d in sa) { <td class="@(d is int ? "text-end" : "")">@Hucre(d)</td> }</tr>
-                    }
-                </tbody>
-            </table>
-        </div>
-    }
-</div>
-
-<p class="small text-muted d-none d-print-block">Dönem: @Model.Baslangic.ToString("dd.MM.yyyy") – @Model.Bitis.ToString("dd.MM.yyyy")</p>
-
-<div class="row g-3 mb-3">
-    @foreach (var (baslik, deger, renk) in new[] {
-        ("Aktif hasta", Model.HastaSayisi.ToString(), "primary"), ("Dönemde yeni hasta", Model.YeniHasta.ToString(), "primary"),
-        ("Randevu", Model.Randevu.ToString(), "info"), ("Muayene", Model.Muayene.ToString(), "info"),
-        ("Kesilen fatura", Gorunum.Para(Model.FaturaToplami), "success"), ("Tahsilat", Gorunum.Para(Model.Tahsilat), "success") })
-    {
-        <div class="col-6 col-md-4 col-xl-2">
-            <div class="card stat-card shadow-sm h-100" style="border-left-color: var(--bs-@renk)">
-                <div class="card-body py-3"><div class="text-muted small">@baslik</div><div class="fs-5 fw-bold">@deger</div></div>
-            </div>
-        </div>
-    }
-</div>
-
-<div class="row g-3 mb-3">
-    <div class="col-lg-6">
-        <div class="card shadow-sm border-0 h-100">
-            <div class="card-header bg-white fw-semibold d-flex justify-content-between">
-                <span>@bolum.Baslik</span>
-                @{ Indir("bolum"); }
-            </div>
-            <div class="card-body">
-                @foreach (var s in bolum.Satirlar)
-                {
-                    var sayi = (int)s[1]!;
-                    <div class="mb-3">
-                        <div class="d-flex justify-content-between small mb-1"><span>@s[0]</span><span class="fw-semibold">@sayi</span></div>
-                        <div class="progress" style="height:10px"><div class="progress-bar" style="width:@(100 * sayi / enCok)%"></div></div>
-                    </div>
-                }
-            </div>
-        </div>
-    </div>
-    <div class="col-lg-6">
-        <div class="card shadow-sm border-0 mb-3">
-            <div class="card-header bg-white fw-semibold">Randevu durumları</div>
-            <div class="card-body">
-                @if (Model.RandevuDurumlari.Count == 0) { <p class="text-muted small mb-0">Bu dönemde randevu yok.</p> }
-                else
-                {
-                    <div class="progress mb-3" style="height:24px">
-                        @foreach (var (durum, sayi) in Model.RandevuDurumlari)
-                        {
-                            var (yazi, renk) = Gorunum.Durum(durum);
-                            <div class="progress-bar bg-@renk" style="width:@((100.0 * sayi / toplamRandevu).ToString(System.Globalization.CultureInfo.InvariantCulture))%" title="@yazi: @sayi"></div>
+                        <tr>@foreach (var d in sa) {
+                            <td class="@(d is int ? "text-end" : "")">@Hucre(d)</td>
                         }
-                    </div>
-                    <div class="d-flex flex-wrap gap-3 small">
-                        @foreach (var (durum, sayi) in Model.RandevuDurumlari) { <span><partial name="_Durum" model="durum" /> @sayi</span> }
-                    </div>
+                    </tr>
                 }
-            </div>
+            </tbody>
+        </table>
+    </div>
+}
+</div>
+</div>
+ 
+@* 3. RANDEVU VE DOKTOR *@
+<div class="@Gizle("randevu")" data-panel="randevu">
+    <div class="card shadow-sm border-0 mb-3">
+        <div class="card-header bg-white fw-semibold d-flex justify-content-between">
+            <span>@bolum.Baslik</span>
+            @{
+                Indir("bolum");
+            }
         </div>
-        <div class="card shadow-sm border-0">
-            <div class="card-header bg-white fw-semibold">Yatak doluluk oranı (şu an)</div>
-            <div class="card-body d-flex align-items-center gap-4">
-                <div class="doluluk" style="--yuzde:@doluluk">@doluluk%</div>
-                <div class="small text-muted">@Model.AktifYatis / @Model.ToplamYatak yatak dolu<br />Ameliyathane hariç, yatan hasta sayısına göre</div>
-            </div>
+        <div class="card-body">
+            @foreach (var s in bolumSatirlari)
+            {
+                var sayi = (int)s[1]!;
+                <div class="mb-3">
+                    <div class="d-flex justify-content-between small mb-1"><span>@s[0]</span><span class="fw-semibold">@sayi</span></div>
+                    <div class="progress" style="height:10px"><div class="progress-bar" style="width:@(100 * sayi / enCok)%; background-color:var(--bs-primary)"></div></div>
+                </div>
+            }
         </div>
     </div>
-</div>
-
-<div class="row g-3">
-    @foreach (var anahtar in new[] { "gelir", "doktor", "tani", "ilac", "lab", "oda" })
-    {
-        var t = Model.Tablolar[anahtar];
-        <div class="@(anahtar is "gelir" or "doktor" ? "col-12" : "col-lg-6")">
-            <div class="card shadow-sm border-0 h-100">
-                <div class="card-header bg-white fw-semibold d-flex justify-content-between">
-                    <span>@t.Baslik</span>
-                    @{ Indir(anahtar); }
-                </div>
-                <div class="card-body p-0">
-                    <table class="table table-sm align-middle mb-0">
-                        <thead class="table-light">
-                            <tr>@for (int i = 0; i < t.Sutunlar.Length; i++) { <th class="@(i > 0 && t.Satirlar.FirstOrDefault()?[i] is int or decimal ? "text-end" : "")">@t.Sutunlar[i]</th> }</tr>
-                        </thead>
-                        <tbody>
-                            @if (t.Satirlar.Count == 0) { <tr><td colspan="@t.Sutunlar.Length" class="text-center text-muted py-3 small">Bu dönemde kayıt yok</td></tr> }
-                            @foreach (var s in t.Satirlar)
-                            {
-                                <tr>@for (int i = 0; i < s.Length; i++) { <td class="@(s[i] is int or decimal ? "text-end" : "")">@Hucre(s[i])</td> }</tr>
-                            }
-                        </tbody>
-                    </table>
-                </div>
-            </div>
-        </div>
+    @{
+        Tablo("doktor");
     }
 </div>
+ 
+@* 4. GELİR *@
+<div class="@Gizle("gelir")" data-panel="gelir">
+    @{
+        Tablo("gelir");
+    }
+</div>
+ 
+@* 5. TIBBİ *@
+<div class="@Gizle("tibbi")" data-panel="tibbi">
+    <div class="row g-3">
+        <div class="col-lg-6">@{
+            Tablo("tani");
+        }
+    </div>
+    <div class="col-lg-6">@{
+        Tablo("ilac");
+    }
+</div>
+<div class="col-12">@{
+    Tablo("lab");
+}
+</div>
+</div>
+</div>
+ 
+@* 6. ODALAR *@
+<div class="@Gizle("odalar")" data-panel="odalar">
+    @{
+        Tablo("oda");
+    }
+</div>
+ 
+<script>
+    (function () {
+        var dugmeler = document.querySelectorAll('[data-sekme]');
+        var paneller = document.querySelectorAll('[data-panel]');
+        function ac(kod) {
+            dugmeler.forEach(function (d) { d.classList.toggle('aktif', d.dataset.sekme === kod); });
+            paneller.forEach(function (p) { p.classList.toggle('d-none', p.dataset.panel !== kod); });
+            sessionStorage.setItem('raporSekme', kod);
+        }
+        dugmeler.forEach(function (d) { d.addEventListener('click', function () { ac(d.dataset.sekme); }); });
+        // Tarih değişince aynı sekmede kal; arama yapıldıysa arama sekmesini göster
+        var kayitli = sessionStorage.getItem('raporSekme');
+        var ilk = '@aktifSekme';
+        if (ilk === 'genel' && kayitli && document.querySelector('[data-panel="' + kayitli + '"]')) ilk = kayitli;
+        ac(ilk);
+    })();
+</script>
+ 
