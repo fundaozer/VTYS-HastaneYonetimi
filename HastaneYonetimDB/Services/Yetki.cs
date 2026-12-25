@@ -49,6 +49,7 @@ public class YetkiServisi
     private readonly Lazy<Dictionary<string, KullaniciYetki>> _yetkiler;
     private readonly Lazy<Bolum?> _bolum;
     private readonly Lazy<HashSet<int>?> _bolumDoktorlari;
+    private readonly Lazy<int?> _doktorId;
 
     public YetkiServisi(IHttpContextAccessor erisim, HastaneDbContext db)
     {
@@ -64,9 +65,17 @@ public class YetkiServisi
                             where k.KullaniciID == id
                             select b).AsNoTracking().FirstOrDefault());
 
+        // Doktor girişi: kullanıcının kendi DOKTOR kaydı (KULLANICI.PersonelID = DOKTOR.PersonelID)
+        _doktorId = new(() => !Doktor ? null :
+            (from k in db.Kullanicilar
+             join d in db.Doktorlar on k.PersonelID equals d.PersonelID
+             where k.KullaniciID == id
+             select (int?)d.DoktorID).FirstOrDefault() ?? -1);
+
         // Sekreterin bölümündeki doktorlar: DOKTOR → PERSONEL.BolumID
         _bolumDoktorlari = new(() =>
         {
+            if (DoktorID is int kendisi) return new HashSet<int> { kendisi };
             if (!Sekreter) return null;
             var bolumId = _bolum.Value?.BolumID ?? -1;
             return (from d in db.Doktorlar
@@ -83,9 +92,15 @@ public class YetkiServisi
     public bool Sekreter => _kullanici.FindFirstValue("RolAdi") == "Sekreter";
     public string? BolumAdi => _bolum.Value?.BolumAdi;
 
-    // Sekreter için bölümündeki doktorların ID'leri; diğer roller için null (süzgeç yok).
-    public IReadOnlySet<int>? BolumDoktorlari => _bolumDoktorlari.Value;
-    public bool BolumunDoktoru(int doktorId) => _bolumDoktorlari.Value?.Contains(doktorId) ?? true;
+    // Doktor girişi: yalnız kendi hastaları ve kayıtları gösterilir (kişisel görünüm).
+    public bool Doktor => _kullanici.FindFirstValue("RolAdi") == "Doktor";
+    // Doktor için kendi DOKTOR kaydının ID'si (kaydı yoksa -1: hiçbir şey görmez); diğer roller için null.
+    public int? DoktorID => _doktorId.Value;
+
+    // Randevularına erişilen doktorlar: doktor için yalnız kendisi, sekreter için bölümündeki
+    // doktorlar; yönetici ve diğer roller için null (süzgeç yok).
+    public IReadOnlySet<int>? ErisilenDoktorlar => _bolumDoktorlari.Value;
+    public bool DoktoraErisir(int doktorId) => _bolumDoktorlari.Value?.Contains(doktorId) ?? true;
 
     public bool Var(string tablo, Islem islem = Islem.Okuma)
     {

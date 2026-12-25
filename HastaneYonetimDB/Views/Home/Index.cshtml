@@ -2,7 +2,7 @@
     ViewData["Title"] = "Dashboard";
     // Sayılar veritabanından (HastaneVeri) okunuyor.
     var bugun = DateOnly.FromDateTime(DateTime.Today);
-    var bugunku = Veri.Randevular.Where(r => r.RandevuTarihi == bugun && Yetki.BolumunDoktoru(r.DoktorID)).OrderBy(r => r.RandevuSaati).ToList();
+    var bugunku = Veri.Randevular.Where(r => r.RandevuTarihi == bugun && Yetki.DoktoraErisir(r.DoktorID)).OrderBy(r => r.RandevuSaati).ToList();
     var kartlar = new[]
     {
         ("Toplam Hasta", Veri.Hastalar.Count(h => h.AktifMi).ToString(), "primary", "Hastalar", "hasta"),

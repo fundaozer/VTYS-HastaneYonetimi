@@ -21,7 +21,7 @@ public class RandevularController(HastaneDbContext db, HastaneVeri veri, YetkiSe
         if (!string.IsNullOrEmpty(durum)) sorgu = sorgu.Where(r => r.Durum == durum);
         if (doktorId != null) sorgu = sorgu.Where(r => r.DoktorID == doktorId);
         // Bölüm sekreteri yalnız kendi bölümünün doktorlarının randevularını görür
-        if (yetki.BolumDoktorlari is { } bolumunkiler)
+        if (yetki.ErisilenDoktorlar is { } bolumunkiler)
         {
             var idler = bolumunkiler.ToList();
             sorgu = sorgu.Where(r => idler.Contains(r.DoktorID));
@@ -31,7 +31,7 @@ public class RandevularController(HastaneDbContext db, HastaneVeri veri, YetkiSe
         ViewBag.Durum = durum;
         ViewBag.DoktorId = doktorId;
         ViewBag.Bolum = yetki.Sekreter ? yetki.BolumAdi : null;
-        ViewBag.Doktorlar = new SelectList(veri.Doktorlar.Where(d => d.AktifMi && yetki.BolumunDoktoru(d.DoktorID)), "DoktorID", "TamAd", doktorId);
+        ViewBag.Doktorlar = new SelectList(veri.Doktorlar.Where(d => d.AktifMi && yetki.DoktoraErisir(d.DoktorID)), "DoktorID", "TamAd", doktorId);
         return View(sorgu.OrderBy(r => r.RandevuSaati).ToList());
     }
 
@@ -57,7 +57,7 @@ public class RandevularController(HastaneDbContext db, HastaneVeri veri, YetkiSe
             ModelState.AddModelError(nameof(Randevu.HastaID), "Hasta seçin");
         if (!db.Doktorlar.Any(d => d.DoktorID == randevu.DoktorID))
             ModelState.AddModelError(nameof(Randevu.DoktorID), "Doktor seçin");
-        else if (!yetki.BolumunDoktoru(randevu.DoktorID))
+        else if (!yetki.DoktoraErisir(randevu.DoktorID))
             ModelState.AddModelError(nameof(Randevu.DoktorID), $"Yalnız kendi bölümünüzün ({yetki.BolumAdi}) doktorlarına randevu verebilirsiniz");
 
         // Geçmiş bir güne ya da bugünün geçmiş bir saatine randevu verilemez
@@ -113,8 +113,8 @@ public class RandevularController(HastaneDbContext db, HastaneVeri veri, YetkiSe
     public IActionResult DurumDegistir(int id, string durum)
     {
         var r = db.Randevular.Find(id);
-        if (r != null && !yetki.BolumunDoktoru(r.DoktorID))
-            TempData["Hata"] = "Bu randevu başka bir bölümün doktoruna ait; değiştiremezsiniz.";
+        if (r != null && !yetki.DoktoraErisir(r.DoktorID))
+            TempData["Hata"] = "Bu randevu size ya da bölümünüze ait değil; değiştiremezsiniz.";
         else if (r != null && Durumlar.Contains(durum))
         {
             r.Durum = durum;
@@ -134,9 +134,9 @@ public class RandevularController(HastaneDbContext db, HastaneVeri veri, YetkiSe
         var r = db.Randevular.Find(id);
         if (r == null) return NotFound();
         var tarih = r.RandevuTarihi.ToString("yyyy-MM-dd");
-        if (!yetki.BolumunDoktoru(r.DoktorID))
+        if (!yetki.DoktoraErisir(r.DoktorID))
         {
-            TempData["Hata"] = "Bu randevu başka bir bölümün doktoruna ait; silemezsiniz.";
+            TempData["Hata"] = "Bu randevu size ya da bölümünüze ait değil; silemezsiniz.";
             return RedirectToAction(nameof(Index), new { tarih });
         }
         if (db.Muayeneler.Any(m => m.RandevuID == id))
@@ -180,7 +180,7 @@ public class RandevularController(HastaneDbContext db, HastaneVeri veri, YetkiSe
               LEFT JOIN PERSONEL p ON p.PersonelID = d.PersonelID
               LEFT JOIN KULLANICI k ON k.KullaniciID = s.SilenKullaniciID")
             .OrderByDescending(s => s.SilinmeTarihi).ToList();
-        if (yetki.BolumDoktorlari is { } bolumunkiler)
+        if (yetki.ErisilenDoktorlar is { } bolumunkiler)
             liste = liste.Where(s => s.DoktorID is int d && bolumunkiler.Contains(d)).ToList();
         return View(liste);
     }
@@ -197,7 +197,7 @@ public class RandevularController(HastaneDbContext db, HastaneVeri veri, YetkiSe
     private void ListeleriDoldur()
     {
         ViewBag.Hastalar = new SelectList(veri.Hastalar.Where(h => h.AktifMi).OrderBy(h => h.Ad).ThenBy(h => h.Soyad), "HastaID", "AdSoyad");
-        ViewBag.Doktorlar = veri.Doktorlar.Where(d => d.AktifMi && yetki.BolumunDoktoru(d.DoktorID))
+        ViewBag.Doktorlar = veri.Doktorlar.Where(d => d.AktifMi && yetki.DoktoraErisir(d.DoktorID))
             .Select(d => new SelectListItem($"{d.TamAd} · {d.UzmanlikAlani}", d.DoktorID.ToString())).ToList();
     }
 }
