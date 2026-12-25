@@ -39,12 +39,18 @@
                 <div class="col-md-6"></div>
                 <div class="col-md-6">
                     <label class="form-label">Şifre</label>
-                    <input type="password" name="sifre" class="form-control" required autocomplete="new-password" />
+                    <div class="input-group">
+                        <input type="password" name="sifre" class="form-control" required autocomplete="new-password" />
+                        <button type="button" class="btn btn-outline-secondary sifre-goster" aria-label="Şifreyi göster" aria-pressed="false" title="Şifreyi göster"><svg class="ikon"><use href="#i-goz-kapali" /></svg></button>
+                    </div>
                     <div class="form-text">En az 8 karakter, en az bir harf ve bir rakam. Veritabanına özet (hash) olarak yazılır.</div>
                 </div>
                 <div class="col-md-6">
                     <label class="form-label">Şifre (tekrar)</label>
-                    <input type="password" name="sifreTekrar" class="form-control" required autocomplete="new-password" />
+                    <div class="input-group">
+                        <input type="password" name="sifreTekrar" class="form-control" required autocomplete="new-password" />
+                        <button type="button" class="btn btn-outline-secondary sifre-goster" aria-label="Şifreyi göster" aria-pressed="false" title="Şifreyi göster"><svg class="ikon"><use href="#i-goz-kapali" /></svg></button>
+                    </div>
                 </div>
                 <div class="col-12">
                     <div class="form-check">

@@ -46,7 +46,7 @@ public class YatislarController(HastaneDbContext db, HastaneVeri veri, YetkiServ
         db.Yatislar.Add(yatis);
         db.SaveChanges();
         OdaDurumunuGuncelle(yatis.OdaID);
-        TempData["Mesaj"] = "Hasta yatırıldı.";
+        TempData["Mesaj"] = "Hasta yatışı kaydedildi.";
         return RedirectToAction(nameof(Index));
     }
 

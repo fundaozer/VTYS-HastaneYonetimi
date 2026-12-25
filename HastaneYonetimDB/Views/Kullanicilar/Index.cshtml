@@ -54,7 +54,10 @@
                     <tr class="collapse" id="sifre-@s.K.KullaniciID">
                         <td colspan="7" class="bg-light">
                             <form asp-action="SifreSifirla" asp-route-id="@s.K.KullaniciID" method="post" class="d-flex gap-2 justify-content-end">
-                                <input type="password" name="yeniSifre" class="form-control form-control-sm" style="max-width:260px" placeholder="Yeni şifre (en az 8, harf + rakam)" required />
+                                <div class="input-group input-group-sm" style="max-width:300px">
+                                    <input type="password" name="yeniSifre" class="form-control" placeholder="Yeni şifre (en az 8, harf + rakam)" required autocomplete="new-password" />
+                                    <button type="button" class="btn btn-outline-secondary sifre-goster" aria-label="Şifreyi göster" aria-pressed="false" title="Şifreyi göster"><svg class="ikon"><use href="#i-goz-kapali" /></svg></button>
+                                </div>
                                 <button class="btn btn-sm btn-primary">Şifreyi değiştir</button>
                             </form>
                         </td>
