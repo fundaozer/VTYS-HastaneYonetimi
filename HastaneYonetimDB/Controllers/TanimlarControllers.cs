@@ -15,8 +15,8 @@ public class AmeliyatlarController(HastaneDbContext db, HastaneVeri veri) : Cont
     public IActionResult Index(string? durum)
     {
         var sorgu = db.Ameliyatlar.AsNoTracking();
-        // Doktor yalnız ekibinde olduğu ameliyatları görür (AMELIYAT_DOKTOR)
-        if (veri.DoktorunAmeliyatlari is { } ameliyatlarim)
+        // Doktor ekibinde olduğu, sekreter bölümünün doktorlarının olduğu ameliyatları görür (AMELIYAT_DOKTOR)
+        if (veri.ErisilenAmeliyatlar is { } ameliyatlarim)
         {
             var idler = ameliyatlarim.ToList();
             sorgu = sorgu.Where(a => idler.Contains(a.AmeliyatID));
@@ -63,13 +63,15 @@ public class PersonelController(HastaneDbContext db) : Controller
 }
 
 [Yetki(Tablolar.Bolum)]
-public class BolumlerController(HastaneDbContext db) : Controller
+public class BolumlerController(HastaneDbContext db, YetkiServisi yetki) : Controller
 {
     public record Satir(Bolum B, int Personel, int Doktor);
 
     public IActionResult Index()
     {
-        var liste = db.Bolumler.AsNoTracking().OrderBy(b => b.BolumAdi).Select(b => new Satir(b,
+        // Sekreter yalnız kendi bölümünü görür
+        var bolumum = yetki.SekreterBolumID;
+        var liste = db.Bolumler.AsNoTracking().Where(b => bolumum == null || b.BolumID == bolumum).OrderBy(b => b.BolumAdi).Select(b => new Satir(b,
             db.Personeller.Count(p => p.BolumID == b.BolumID && p.AktifMi),
             (from d in db.Doktorlar join p in db.Personeller on d.PersonelID equals p.PersonelID
              where p.BolumID == b.BolumID select d).Count())).ToList();

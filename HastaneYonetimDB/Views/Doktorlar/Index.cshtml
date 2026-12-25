@@ -4,7 +4,7 @@
 }
 
 <div class="row g-3">
-    @foreach (var d in Veri.Doktorlar.OrderByDescending(d => d.AktifMi))
+    @foreach (var d in Veri.GorunenDoktorlar.OrderByDescending(d => d.AktifMi))
     {
         var bugunku = Veri.Randevular.Count(r => r.DoktorID == d.DoktorID && r.RandevuTarihi == bugun && r.Durum != "Iptal");
         var bekleyen = Veri.Randevular.Count(r => r.DoktorID == d.DoktorID && r.RandevuTarihi == bugun && r.Durum == "Planlandi");

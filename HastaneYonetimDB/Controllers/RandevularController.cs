@@ -196,7 +196,9 @@ public class RandevularController(HastaneDbContext db, HastaneVeri veri, YetkiSe
 
     private void ListeleriDoldur()
     {
-        ViewBag.Hastalar = new SelectList(veri.Hastalar.Where(h => h.AktifMi).OrderBy(h => h.Ad).ThenBy(h => h.Soyad), "HastaID", "AdSoyad");
+        // Sekreter bölüme ilk kez gelen hastaya da randevu verebilsin diye burada tüm hastalar listelenir
+        var hastalar = yetki.Sekreter ? db.Hastalar.AsNoTracking().ToList() : veri.Hastalar;
+        ViewBag.Hastalar = new SelectList(hastalar.Where(h => h.AktifMi).OrderBy(h => h.Ad).ThenBy(h => h.Soyad), "HastaID", "AdSoyad");
         ViewBag.Doktorlar = veri.Doktorlar.Where(d => d.AktifMi && yetki.DoktoraErisir(d.DoktorID))
             .Select(d => new SelectListItem($"{d.TamAd} · {d.UzmanlikAlani}", d.DoktorID.ToString())).ToList();
     }
