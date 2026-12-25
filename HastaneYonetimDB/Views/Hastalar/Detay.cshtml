@@ -41,7 +41,7 @@
                 <div class="d-flex gap-2 mb-2">
                     @if (yatis == null && Model.AktifMi && Yetki.Var(Tablolar.Yatis, Islem.Ekleme))
                     {
-                        <a asp-controller="Yatislar" asp-action="Yeni" asp-route-hastaId="@Model.HastaID" class="btn btn-outline-primary flex-fill">🛏️ Yatır</a>
+                        <a asp-controller="Yatislar" asp-action="Yeni" asp-route-hastaId="@Model.HastaID" class="btn btn-outline-primary flex-fill">🛏️ Yatış</a>
                     }
                     @if (Yetki.Var(Tablolar.Fatura, Islem.Ekleme))
                     {
