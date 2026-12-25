@@ -1,4 +1,5 @@
 using HastaneYonetimDB.Models;
+using HastaneYonetimDB.Services;
 using Microsoft.EntityFrameworkCore;
 
 namespace HastaneYonetimDB.Data;
@@ -11,15 +12,35 @@ public class HastaneVeri
 {
     private readonly HastaneDbContext _db;
 
-    public HastaneVeri(HastaneDbContext db)
+    // Doktor girişinde (kişisel görünüm) listeler yalnız o doktora ait kayıtları içerir:
+    //   randevu: RANDEVU.DoktorID · muayene/reçete/tahlil: muayenenin randevusu o doktorun
+    //   yatış: YATIS.DoktorID ya da ameliyat ekibinde olduğu yatış · hasta: bunların hastaları.
+    // Yönetici, sekreter ve personel için süzgeç yoktur.
+    private readonly int? _doktor;
+
+    public HastaneVeri(HastaneDbContext db, YetkiServisi yetki)
     {
         _db = db;
+        _doktor = yetki.DoktorID;
+        var doktor = _doktor;
+        _ameliyatlarim = new(() => doktor == null ? null :
+            db.AmeliyatDoktorlari.Where(e => e.DoktorID == doktor).Select(e => e.AmeliyatID).ToHashSet());
+        _hastalarim = new(() => doktor == null ? null :
+            db.Randevular.Where(r => r.DoktorID == doktor).Select(r => r.HastaID).ToList()
+              .Concat(Yatislar.Select(y => y.HastaID)).ToHashSet());
         _bolumler = new(() => db.Bolumler.AsNoTracking().OrderBy(b => b.BolumAdi).ToList());
-        _hastalar = new(() => db.Hastalar.AsNoTracking().ToList());
-        _randevular = new(() => db.Randevular.AsNoTracking().ToList());
+        _hastalar = new(() => db.Hastalar.AsNoTracking().ToList().Where(h => Kendisinin(h.HastaID)).ToList());
+        _randevular = new(() => db.Randevular.AsNoTracking().Where(r => doktor == null || r.DoktorID == doktor).ToList());
         _odalar = new(() => db.Odalar.AsNoTracking().OrderBy(o => o.OdaNo).ToList());
-        _yatislar = new(() => db.Yatislar.AsNoTracking().ToList());
-        _faturalar = new(() => db.Faturalar.AsNoTracking().ToList());
+        _yatislar = new(() =>
+        {
+            var liste = db.Yatislar.AsNoTracking().ToList();
+            if (doktor == null) return liste;
+            var ameliyatlarim = _ameliyatlarim.Value!.ToList();
+            var ameliyatYatislari = db.Ameliyatlar.Where(a => ameliyatlarim.Contains(a.AmeliyatID)).Select(a => a.YatisID).ToHashSet();
+            return liste.Where(y => y.DoktorID == doktor || ameliyatYatislari.Contains(y.YatisID)).ToList();
+        });
+        _faturalar = new(() => db.Faturalar.AsNoTracking().ToList().Where(f => Kendisinin(f.HastaID)).ToList());
         _labTestleri = new(() => db.LabTestleri.AsNoTracking().OrderBy(t => t.TestAdi).ToList());
         _doktorlar = new(DoktorlariOku);
         _muayeneler = new(MuayeneleriOku);
@@ -38,6 +59,13 @@ public class HastaneVeri
     private readonly Lazy<List<Muayene>> _muayeneler;
     private readonly Lazy<List<Recete>> _receteler;
     private readonly Lazy<List<LabTalebi>> _labTalepleri;
+    private readonly Lazy<HashSet<int>?> _ameliyatlarim;
+    private readonly Lazy<HashSet<int>?> _hastalarim;
+
+    // Doktor girişinde o doktorun hastaları ve ekibinde olduğu ameliyatlar; diğer roller için null.
+    public IReadOnlySet<int>? DoktorunHastalari => _hastalarim.Value;
+    public IReadOnlySet<int>? DoktorunAmeliyatlari => _ameliyatlarim.Value;
+    public bool Kendisinin(int hastaId) => _hastalarim.Value?.Contains(hastaId) ?? true;
 
     public List<Bolum> Bolumler => _bolumler.Value;
     public List<Hasta> Hastalar => _hastalar.Value;
@@ -67,7 +95,9 @@ public class HastaneVeri
     // MUAYENE + tanıları (MUAYENE_TANI JOIN TANI)
     private List<Muayene> MuayeneleriOku()
     {
-        var liste = _db.Muayeneler.AsNoTracking().ToList();
+        var randevularim = Randevular.Select(r => r.RandevuID).ToHashSet();
+        var liste = _db.Muayeneler.AsNoTracking().ToList()
+            .Where(m => _doktor == null || randevularim.Contains(m.RandevuID)).ToList();
         var tanilar = (from mt in _db.MuayeneTanilari.AsNoTracking()
                        join t in _db.Tanilar.AsNoTracking() on mt.TaniID equals t.TaniID
                        select new { mt.MuayeneID, Yazi = t.TaniKodu + " · " + t.TaniAdi }).ToList();
@@ -79,7 +109,9 @@ public class HastaneVeri
     // RECETE + ilaçları (RECETE_DETAY JOIN ILAC)
     private List<Recete> ReceteleriOku()
     {
-        var liste = _db.Receteler.AsNoTracking().ToList();
+        var muayenelerim = Muayeneler.Select(m => m.MuayeneID).ToHashSet();
+        var liste = _db.Receteler.AsNoTracking().ToList()
+            .Where(r => _doktor == null || muayenelerim.Contains(r.MuayeneID)).ToList();
         var detaylar = (from rd in _db.ReceteDetaylari.AsNoTracking()
                         join i in _db.Ilaclar.AsNoTracking() on rd.IlacID equals i.IlacID
                         select new { rd, i.IlacAdi }).ToList();
@@ -92,7 +124,9 @@ public class HastaneVeri
     // LAB_TALEBI + sonucu (LAB_SONUCU, LEFT JOIN: sonucu olmayan talep de gelir)
     private List<LabTalebi> LabTalepleriniOku()
     {
-        var liste = _db.LabTalepleri.AsNoTracking().ToList();
+        var muayenelerim = Muayeneler.Select(m => m.MuayeneID).ToHashSet();
+        var liste = _db.LabTalepleri.AsNoTracking().ToList()
+            .Where(t => _doktor == null || muayenelerim.Contains(t.MuayeneID)).ToList();
         var sonuclar = _db.LabSonuclari.AsNoTracking().ToDictionary(s => s.TalepID, s => s.SonucDegeri);
         foreach (var t in liste)
             t.SonucDegeri = sonuclar.GetValueOrDefault(t.TalepID);
