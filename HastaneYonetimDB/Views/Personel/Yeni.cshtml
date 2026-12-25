@@ -1,0 +1,113 @@
+﻿@model HastaneYonetimDB.Controllers.PersonelController.Form
+@{
+    ViewData["Title"] = Model.Doktor ? "Yeni Doktor" : "Yeni Personel";
+    var bolumler = (List<Bolum>)ViewBag.Bolumler;
+    var gorevler = (List<string>)ViewBag.Gorevler;
+    var unvanlar = new[] { "Uzman Doktor", "Operatör Doktor", "Doçent Doktor", "Profesör Doktor" };
+    var doktorEkleyebilir = Yetki.Var(Tablolar.Doktor, Islem.Ekleme);
+}
+
+<div class="card shadow-sm border-0" style="max-width: 860px">
+    <div class="card-body p-4">
+        <form asp-action="Yeni" method="post" novalidate>
+            <div asp-validation-summary="ModelOnly" class="alert alert-danger"></div>
+
+            <h2 class="h6 text-primary mb-3">Kişi bilgileri</h2>
+            <div class="row g-3 mb-4">
+                <div class="col-md-4">
+                    <label asp-for="TCNo" class="form-label">TC Kimlik No</label>
+                    <input asp-for="TCNo" class="form-control" maxlength="11" inputmode="numeric" />
+                    <span asp-validation-for="TCNo" class="text-danger small"></span>
+                </div>
+                <div class="col-md-4">
+                    <label asp-for="Ad" class="form-label">Ad</label>
+                    <input asp-for="Ad" class="form-control" />
+                    <span asp-validation-for="Ad" class="text-danger small"></span>
+                </div>
+                <div class="col-md-4">
+                    <label asp-for="Soyad" class="form-label">Soyad</label>
+                    <input asp-for="Soyad" class="form-control" />
+                    <span asp-validation-for="Soyad" class="text-danger small"></span>
+                </div>
+                <div class="col-md-4">
+                    <label asp-for="Telefon" class="form-label">Telefon</label>
+                    <input asp-for="Telefon" class="form-control" placeholder="05xx xxx xx xx" />
+                    <span asp-validation-for="Telefon" class="text-danger small"></span>
+                </div>
+                <div class="col-md-4">
+                    <label asp-for="Eposta" class="form-label">E-posta</label>
+                    <input asp-for="Eposta" class="form-control" />
+                    <span asp-validation-for="Eposta" class="text-danger small"></span>
+                </div>
+                <div class="col-md-4">
+                    <label asp-for="IseBaslamaTarihi" class="form-label">İşe başlama tarihi</label>
+                    <input asp-for="IseBaslamaTarihi" type="date" class="form-control" />
+                    <span asp-validation-for="IseBaslamaTarihi" class="text-danger small"></span>
+                </div>
+            </div>
+
+            <h2 class="h6 text-primary mb-3">Görev</h2>
+            <div class="row g-3 mb-4">
+                @if (doktorEkleyebilir)
+                {
+                    <div class="col-12">
+                        <div class="form-check">
+                            <input asp-for="Doktor" class="form-check-input" />
+                            <label asp-for="Doktor" class="form-check-label">Bu kişi doktor (Doktorlar sayfasında da görünür)</label>
+                        </div>
+                    </div>
+                }
+                <div class="col-md-4">
+                    <label asp-for="BolumID" class="form-label">Bölüm</label>
+                    <select asp-for="BolumID" class="form-select">
+                        <option value="">Bölüm seçin...</option>
+                        @foreach (var b in bolumler) { <option value="@b.BolumID">@b.BolumAdi</option> }
+                    </select>
+                    <span asp-validation-for="BolumID" class="text-danger small"></span>
+                </div>
+                <div class="col-md-4 @(Model.Doktor ? "d-none" : "")" data-alan="personel">
+                    <label asp-for="Gorev" class="form-label">Görev</label>
+                    <input asp-for="Gorev" class="form-control" list="gorevler" placeholder="Hemşire, Sekreter..." autocomplete="off" />
+                    <datalist id="gorevler">
+                        @foreach (var g in gorevler) { <option value="@g"></option> }
+                    </datalist>
+                    <span asp-validation-for="Gorev" class="text-danger small"></span>
+                </div>
+                <div class="col-md-4 @(Model.Doktor ? "" : "d-none")" data-alan="doktor">
+                    <label asp-for="Unvan" class="form-label">Unvan</label>
+                    <select asp-for="Unvan" class="form-select">
+                        @foreach (var u in unvanlar) { <option value="@u">@u</option> }
+                    </select>
+                    <span asp-validation-for="Unvan" class="text-danger small"></span>
+                </div>
+                <div class="col-md-4 @(Model.Doktor ? "" : "d-none")" data-alan="doktor">
+                    <label asp-for="DiplomaNo" class="form-label">Diploma No</label>
+                    <input asp-for="DiplomaNo" class="form-control" placeholder="DIP2026007" />
+                    <span asp-validation-for="DiplomaNo" class="text-danger small"></span>
+                </div>
+                <div class="col-md-4 @(Model.Doktor ? "" : "d-none")" data-alan="doktor">
+                    <label asp-for="UzmanlikAlani" class="form-label">Uzmanlık alanı</label>
+                    <input asp-for="UzmanlikAlani" class="form-control" />
+                    <div class="form-text">Boş bırakılırsa bölümün adı yazılır.</div>
+                    <span asp-validation-for="UzmanlikAlani" class="text-danger small"></span>
+                </div>
+            </div>
+
+            <div class="d-flex gap-2">
+                <button class="btn btn-primary px-4">Kaydet</button>
+                <a asp-controller="@(Model.Doktor ? "Doktorlar" : "Personel")" asp-action="Index" class="btn btn-outline-secondary">Vazgeç</a>
+            </div>
+        </form>
+    </div>
+</div>
+
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+    <script>
+        // Doktor kutusuna göre ilgili alanları göster / gizle
+        document.getElementById('Doktor')?.addEventListener('change', function () {
+            document.querySelectorAll('[data-alan]').forEach(e =>
+                e.classList.toggle('d-none', (e.dataset.alan === 'doktor') !== this.checked));
+        });
+    </script>
+}

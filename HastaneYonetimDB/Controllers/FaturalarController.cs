@@ -29,10 +29,10 @@ public class FaturalarController(HastaneDbContext db, HastaneVeri veri) : Contro
         return View();
     }
 
-    // Bölüm sekreteri yalnız kendi bölümünün hastalarının faturalarıyla çalışır
+    // Bölüm sekreteri yalnız kendi bölümünün hizmetlerinin faturalarıyla çalışır
     private IActionResult FaturaSizinDegil()
     {
-        TempData["Hata"] = "Bu fatura bölümünüzün bir hastasına ait değil.";
+        TempData["Hata"] = "Bu fatura bölümünüze ait değil.";
         return RedirectToAction(nameof(Index));
     }
 
@@ -40,7 +40,7 @@ public class FaturalarController(HastaneDbContext db, HastaneVeri veri) : Contro
     {
         var f = db.Faturalar.AsNoTracking().FirstOrDefault(x => x.FaturaID == id);
         if (f == null) return NotFound();
-        if (!veri.Kendisinin(f.HastaID)) return FaturaSizinDegil();
+        if (!veri.FaturayaErisir(id)) return FaturaSizinDegil();
         ViewBag.Detaylar = db.FaturaDetaylari.AsNoTracking().Where(d => d.FaturaID == id).ToList();
         ViewBag.Odemeler = db.Odemeler.AsNoTracking().Where(o => o.FaturaID == id).OrderBy(o => o.OdemeTarihi).ToList();
         return View(f);
@@ -116,7 +116,7 @@ public class FaturalarController(HastaneDbContext db, HastaneVeri veri) : Contro
     {
         var f = db.Faturalar.Find(id);
         if (f == null) return NotFound();
-        if (!veri.Kendisinin(f.HastaID)) return FaturaSizinDegil();
+        if (!veri.FaturayaErisir(id)) return FaturaSizinDegil();
         var odenen = db.Odemeler.Where(o => o.FaturaID == id).Sum(o => (decimal?)o.Tutar) ?? 0;
         var kalan = f.HastaPayi - odenen;
         if (f.Durum == "Iptal") TempData["Hata"] = "İptal edilmiş faturaya ödeme alınamaz.";
@@ -141,7 +141,7 @@ public class FaturalarController(HastaneDbContext db, HastaneVeri veri) : Contro
     {
         var f = db.Faturalar.Find(id);
         if (f == null) return NotFound();
-        if (!veri.Kendisinin(f.HastaID)) return FaturaSizinDegil();
+        if (!veri.FaturayaErisir(id)) return FaturaSizinDegil();
         if (db.Odemeler.Any(o => o.FaturaID == id)) TempData["Hata"] = "Ödemesi olan fatura iptal edilemez.";
         else { f.Durum = "Iptal"; db.SaveChanges(); TempData["Mesaj"] = $"{f.FaturaNo} iptal edildi."; }
         return RedirectToAction(nameof(Detay), new { id });

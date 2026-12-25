@@ -47,7 +47,7 @@ public class HastaneVeri
         });
         _odaDolulugu = new(() => db.Yatislar.Where(y => y.TaburcuTarihi == null)
             .GroupBy(y => y.OdaID).Select(g => new { g.Key, Sayi = g.Count() }).ToDictionary(x => x.Key, x => x.Sayi));
-        _faturalar = new(() => db.Faturalar.AsNoTracking().ToList().Where(f => Kendisinin(f.HastaID)).ToList());
+        _faturalar = new(FaturalariOku);
         _labTestleri = new(() => db.LabTestleri.AsNoTracking().OrderBy(t => t.TestAdi).ToList());
         _doktorlar = new(DoktorlariOku);
         _muayeneler = new(MuayeneleriOku);
@@ -148,6 +148,29 @@ public class HastaneVeri
             t.SonucDegeri = sonuclar.GetValueOrDefault(t.TalepID);
         return liste;
     }
+
+    // FATURA: sekreter, içinde bölümünün bir hizmeti (muayene, tahlil, yatış, ameliyat) olan faturaları görür.
+    // Hasta iki bölüme gittiyse her bölüm yalnız kendi faturasını görür. Kalemi olmayan fatura ve diğer roller hastaya göre süzülür.
+    private List<Fatura> FaturalariOku()
+    {
+        var liste = _db.Faturalar.AsNoTracking().ToList();
+        if (!_yetki.Sekreter) return liste.Where(f => Kendisinin(f.HastaID)).ToList();
+        var muayenelerim = Muayeneler.Select(m => m.MuayeneID).ToHashSet();
+        var taleplerim = LabTalepleri.Select(t => t.TalepID).ToHashSet();
+        var yatislarim = Yatislar.Select(y => y.YatisID).ToHashSet();
+        var ameliyatlarim = _ameliyatlarim.Value!;
+        var kalemler = _db.FaturaDetaylari.AsNoTracking().ToList().ToLookup(d => d.FaturaID);
+        return liste.Where(f => kalemler[f.FaturaID].Any()
+            ? kalemler[f.FaturaID].Any(d =>
+                (d.MuayeneID is int m && muayenelerim.Contains(m)) || (d.TalepID is int t && taleplerim.Contains(t)) ||
+                (d.YatisID is int y && yatislarim.Contains(y)) || (d.AmeliyatID is int a && ameliyatlarim.Contains(a)))
+            : Kendisinin(f.HastaID)).ToList();
+    }
+
+    // Adres elle yazılsa da sekretere başka bölümün kaydı açılmasın diye sayfalar bunlarla kontrol eder
+    public bool MuayeneyeErisir(int muayeneId) => !_yetki.Sekreter || MuayeneBul(muayeneId) != null;
+    public bool FaturayaErisir(int faturaId) => Faturalar.Any(f => f.FaturaID == faturaId);
+    public bool YatisaErisir(int yatisId) => !_yetki.Sekreter || Yatislar.Any(y => y.YatisID == yatisId);
 
     public Hasta? HastaBul(int id) => Hastalar.FirstOrDefault(h => h.HastaID == id);
     public Doktor? DoktorBul(int id) => Doktorlar.FirstOrDefault(d => d.DoktorID == id);

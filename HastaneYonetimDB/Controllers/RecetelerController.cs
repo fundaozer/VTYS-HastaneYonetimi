@@ -101,6 +101,7 @@ public class RecetelerController(HastaneDbContext db, HastaneVeri veri) : Contro
         {
         var m = db.Muayeneler.AsNoTracking().FirstOrDefault(x => x.MuayeneID == muayeneId);
         if (m == null) return "Muayene bulunamadı.";
+        if (!veri.MuayeneyeErisir(muayeneId)) return "Bu muayene bölümünüze ait değil.";
         if (m.Durum is "Tamamlandi" or "Iptal Edildi") return "Kapanmış muayeneye reçete yazılamaz.";
         if (db.Receteler.Any(r => r.MuayeneID == muayeneId)) return "Bu muayeneye zaten reçete yazılmış (bir muayeneye bir reçete).";
         return null;

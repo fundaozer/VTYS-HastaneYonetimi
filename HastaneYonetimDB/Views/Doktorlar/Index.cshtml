@@ -1,6 +1,13 @@
-@{
+﻿@{
     ViewData["Title"] = "Doktorlar";
     var bugun = DateOnly.FromDateTime(DateTime.Today);
+}
+
+@if (Yetki.Var(Tablolar.Personel, Islem.Ekleme) && Yetki.Var(Tablolar.Doktor, Islem.Ekleme))
+{
+    <div class="d-flex justify-content-end mb-3">
+        <a asp-controller="Personel" asp-action="Yeni" asp-route-doktor="true" class="btn btn-primary">+ Yeni Doktor</a>
+    </div>
 }
 
 <div class="row g-3">

@@ -10,7 +10,7 @@ namespace HastaneYonetimDB.Controllers;
 // Yatış / taburcu. Oda durumu (ODA.Durum) odadaki aktif yatış sayısına göre güncellenir:
 // yatan sayısı kapasiteye ulaşınca "Dolu", altına inince "Musait". "Bakimda" olan odaya dokunulmaz.
 [Yetki(Tablolar.Yatis)]
-public class YatislarController(HastaneDbContext db, HastaneVeri veri) : Controller
+public class YatislarController(HastaneDbContext db, HastaneVeri veri, YetkiServisi yetki) : Controller
 {
     public IActionResult Index() => View();
 
@@ -31,6 +31,7 @@ public class YatislarController(HastaneDbContext db, HastaneVeri veri) : Control
         else if (db.Yatislar.Any(y => y.HastaID == yatis.HastaID && y.TaburcuTarihi == null))
             ModelState.AddModelError("", "Hasta zaten yatıyor; önce taburcu edin.");
         if (!db.Doktorlar.Any(d => d.DoktorID == yatis.DoktorID)) ModelState.AddModelError("", "Sorumlu doktoru seçin.");
+        else if (yetki.Sekreter && !yetki.DoktoraErisir(yatis.DoktorID)) ModelState.AddModelError("", "Yalnız kendi bölümünüzün doktorlarına hasta yatırabilirsiniz.");
         var oda = db.Odalar.Find(yatis.OdaID);
         if (oda == null || oda.OdaTuru == "Ameliyathane") ModelState.AddModelError("", "Oda seçin.");
         else if (oda.Durum == "Bakimda") ModelState.AddModelError("", "Oda bakımda.");
@@ -56,6 +57,11 @@ public class YatislarController(HastaneDbContext db, HastaneVeri veri) : Control
     {
         var y = db.Yatislar.Find(id);
         if (y == null) return NotFound();
+        if (!veri.YatisaErisir(id))
+        {
+            TempData["Hata"] = "Bu yatış bölümünüze ait değil.";
+            return RedirectToAction(nameof(Index));
+        }
         var gun = tarih ?? DateOnly.FromDateTime(DateTime.Today);
         if (y.TaburcuTarihi != null) TempData["Hata"] = "Hasta zaten taburcu.";
         else if (gun < y.YatisTarihi) TempData["Hata"] = "Taburcu tarihi yatış tarihinden önce olamaz.";
@@ -99,7 +105,7 @@ public class YatislarController(HastaneDbContext db, HastaneVeri veri) : Control
         var yatanlar = db.Yatislar.Where(y => y.TaburcuTarihi == null).Select(y => y.HastaID).ToHashSet();
         ViewBag.Hastalar = veri.Hastalar.Where(h => h.AktifMi && !yatanlar.Contains(h.HastaID)).OrderBy(h => h.Ad).ThenBy(h => h.Soyad)
             .Select(h => new SelectListItem($"{h.AdSoyad} · {h.TCNo}", h.HastaID.ToString())).ToList();
-        ViewBag.Doktorlar = veri.Doktorlar.Where(d => d.AktifMi)
+        ViewBag.Doktorlar = veri.GorunenDoktorlar.Where(d => d.AktifMi)
             .Select(d => new SelectListItem($"{d.TamAd} · {d.UzmanlikAlani}", d.DoktorID.ToString())).ToList();
         var aktif = db.Yatislar.Where(y => y.TaburcuTarihi == null).GroupBy(y => y.OdaID).ToDictionary(g => g.Key, g => g.Count());
         ViewBag.Odalar = veri.Odalar.Where(o => o.OdaTuru != "Ameliyathane" && o.Durum != "Bakimda" && aktif.GetValueOrDefault(o.OdaID) < o.Kapasite)

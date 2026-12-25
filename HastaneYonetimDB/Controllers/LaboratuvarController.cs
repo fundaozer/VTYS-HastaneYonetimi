@@ -7,8 +7,15 @@ namespace HastaneYonetimDB.Controllers;
 
 // Tahlil akışı: muayenede istenir (Beklemede) → numune alınır (Alindi) → sonuç girilir (Sonuclandi, LAB_SONUCU)
 [Yetki(Tablolar.LabTalebi)]
-public class LaboratuvarController(HastaneDbContext db) : Controller
+public class LaboratuvarController(HastaneDbContext db, HastaneVeri veri) : Controller
 {
+    // Sekreter yalnız bölümünün muayenelerinin tahlilleriyle çalışır
+    private IActionResult TahlilSizinDegil()
+    {
+        TempData["Hata"] = "Bu tahlil bölümünüze ait değil.";
+        return RedirectToAction(nameof(Index));
+    }
+
     public IActionResult Index(string? durum)
     {
         ViewBag.Durum = durum;
@@ -22,6 +29,7 @@ public class LaboratuvarController(HastaneDbContext db) : Controller
     {
         var m = db.Muayeneler.Find(muayeneId);
         if (m == null) return NotFound();
+        if (!veri.MuayeneyeErisir(muayeneId)) return TahlilSizinDegil();
         if (m.Durum is "Tamamlandi" or "Iptal Edildi") TempData["Hata"] = "Kapanmış muayeneye tahlil istenemez.";
         else if (!db.LabTestleri.Any(t => t.TestID == testId)) TempData["Hata"] = "Test seçin.";
         else
@@ -40,6 +48,7 @@ public class LaboratuvarController(HastaneDbContext db) : Controller
     public IActionResult DurumDegistir(int id, string durum)
     {
         var t = db.LabTalepleri.Find(id);
+        if (t != null && !veri.MuayeneyeErisir(t.MuayeneID)) return TahlilSizinDegil();
         if (t != null && t.Durum != "Sonuclandi" && durum is "Alindi" or "Iptal" or "Beklemede")
         {
             t.Durum = durum;
@@ -56,6 +65,7 @@ public class LaboratuvarController(HastaneDbContext db) : Controller
     {
         var t = db.LabTalepleri.Find(id);
         if (t == null) return NotFound();
+        if (!veri.MuayeneyeErisir(t.MuayeneID)) return TahlilSizinDegil();
         if (string.IsNullOrWhiteSpace(sonucDegeri)) { TempData["Hata"] = "Sonuç değeri boş olamaz."; return RedirectToAction(nameof(Index)); }
         if (t.Durum == "Iptal") { TempData["Hata"] = "İptal edilmiş talebe sonuç girilemez."; return RedirectToAction(nameof(Index)); }
         if (t.Durum == "Beklemede") { TempData["Hata"] = "Önce numune alınmalı; numunesi alınmamış talebe sonuç girilemez."; return RedirectToAction(nameof(Index)); }

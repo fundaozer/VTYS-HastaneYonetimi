@@ -1,4 +1,4 @@
-@model List<Personel>
+﻿@model List<Personel>
 @{
     ViewData["Title"] = "Personel";
     ViewData["AramaIpucu"] = "Ad, görev veya TC ile ara...";
@@ -16,6 +16,10 @@
             <a href="?bolumId=@b.BolumID" class="btn btn-sm @(seciliBolum == b.BolumID ? "btn-primary" : "btn-outline-primary")">@b.BolumAdi</a>
         }
     </div>
+    @if (Yetki.Var(Tablolar.Personel, Islem.Ekleme))
+    {
+        <a asp-action="Yeni" class="btn btn-primary">+ Yeni Personel</a>
+    }
 </div>
 
 <div class="card shadow-sm border-0">

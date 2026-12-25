@@ -1,3 +1,4 @@
+﻿using System.ComponentModel.DataAnnotations;
 using HastaneYonetimDB.Data;
 using HastaneYonetimDB.Models;
 using HastaneYonetimDB.Services;
@@ -42,8 +43,130 @@ public class AmeliyatlarController(HastaneDbContext db, HastaneVeri veri) : Cont
 }
 
 [Yetki(Tablolar.Personel)]
-public class PersonelController(HastaneDbContext db) : Controller
+public class PersonelController(HastaneDbContext db, YetkiServisi yetki) : Controller
 {
+    // Yeni personel / yeni doktor formu. Doktor işaretliyse DOKTOR tablosunun alanları da doldurulur.
+    public class Form
+    {
+        [Required(ErrorMessage = "TC kimlik no zorunlu")]
+        [RegularExpression(@"^[0-9]{11}$", ErrorMessage = "TC kimlik no 11 rakam olmalı")]
+        public string TCNo { get; set; } = "";
+        [Required(ErrorMessage = "Ad zorunlu"), StringLength(50, ErrorMessage = "En fazla 50 karakter")]
+        public string Ad { get; set; } = "";
+        [Required(ErrorMessage = "Soyad zorunlu"), StringLength(50, ErrorMessage = "En fazla 50 karakter")]
+        public string Soyad { get; set; } = "";
+        [Required(ErrorMessage = "Bölüm seçin")]
+        public int? BolumID { get; set; }
+        [StringLength(20, ErrorMessage = "En fazla 20 karakter")]
+        public string? Telefon { get; set; }
+        [EmailAddress(ErrorMessage = "Geçerli bir e-posta yazın"), StringLength(100, ErrorMessage = "En fazla 100 karakter")]
+        public string? Eposta { get; set; }
+        public DateOnly? IseBaslamaTarihi { get; set; }
+
+        // Doktor değilse
+        [StringLength(50, ErrorMessage = "En fazla 50 karakter")]
+        public string? Gorev { get; set; }
+
+        // Doktorsa
+        public bool Doktor { get; set; }
+        [StringLength(30, ErrorMessage = "En fazla 30 karakter")]
+        public string? DiplomaNo { get; set; }
+        [StringLength(50, ErrorMessage = "En fazla 50 karakter")]
+        public string? Unvan { get; set; }
+        [StringLength(100, ErrorMessage = "En fazla 100 karakter")]
+        public string? UzmanlikAlani { get; set; }
+    }
+
+    // GET /Personel/Yeni → personel formu, /Personel/Yeni?doktor=true → doktor formu
+    [HttpGet]
+    [Yetki(Tablolar.Personel, Islem.Ekleme)]
+    public IActionResult Yeni(bool doktor = false)
+    {
+        if (doktor && !yetki.Var(Tablolar.Doktor, Islem.Ekleme)) return DoktorYetkisiYok();
+        ListeleriDoldur();
+        return View(new Form { Doktor = doktor, IseBaslamaTarihi = DateOnly.FromDateTime(DateTime.Today) });
+    }
+
+    // POST → INSERT PERSONEL, doktorsa ayrıca INSERT DOKTOR
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    [Yetki(Tablolar.Personel, Islem.Ekleme)]
+    public IActionResult Yeni(Form form)
+    {
+        if (form.Doktor && !yetki.Var(Tablolar.Doktor, Islem.Ekleme)) return DoktorYetkisiYok();
+
+        var bolum = db.Bolumler.AsNoTracking().FirstOrDefault(b => b.BolumID == form.BolumID && b.AktifMi);
+        if (form.BolumID != null && bolum == null)
+            ModelState.AddModelError(nameof(Form.BolumID), "Bölüm seçin");
+        if (db.Personeller.Any(p => p.TCNo == form.TCNo))
+            ModelState.AddModelError(nameof(Form.TCNo), "Bu TC kimlik no ile kayıtlı personel var");
+
+        var diploma = form.DiplomaNo?.Trim() ?? "";
+        if (form.Doktor)
+        {
+            if (diploma == "") ModelState.AddModelError(nameof(Form.DiplomaNo), "Diploma no zorunlu");
+            else if (db.Doktorlar.Any(d => d.DiplomaNo == diploma))
+                ModelState.AddModelError(nameof(Form.DiplomaNo), "Bu diploma no başka bir doktorda kayıtlı");
+            if (string.IsNullOrWhiteSpace(form.Unvan)) ModelState.AddModelError(nameof(Form.Unvan), "Unvan seçin");
+        }
+        else if (string.IsNullOrWhiteSpace(form.Gorev))
+            ModelState.AddModelError(nameof(Form.Gorev), "Görev zorunlu");
+
+        if (!ModelState.IsValid)
+        {
+            ListeleriDoldur();
+            return View(form);
+        }
+
+        // Uzmanlık boş bırakılırsa bölümün adı yazılır (Kardiyoloji → Kardiyoloji Uzmanı)
+        var uzmanlik = string.IsNullOrWhiteSpace(form.UzmanlikAlani) ? bolum!.BolumAdi : form.UzmanlikAlani.Trim();
+        var gorev = form.Doktor ? uzmanlik + " Uzmanı" : form.Gorev!.Trim();
+        var personel = new Personel
+        {
+            TCNo = form.TCNo, Ad = form.Ad.Trim(), Soyad = form.Soyad.Trim(), BolumID = bolum!.BolumID,
+            Gorev = gorev.Length > 50 ? "Uzman Doktor" : gorev, // PERSONEL.Gorev en fazla 50 karakter
+            Telefon = form.Telefon?.Trim(), Eposta = form.Eposta?.Trim(),
+            IseBaslamaTarihi = form.IseBaslamaTarihi, AktifMi = true,
+        };
+        try
+        {
+            // Transaction: DOKTOR kaydı eklenemezse PERSONEL kaydı da geri alınır
+            using var islem = db.Database.BeginTransaction();
+            db.Personeller.Add(personel);
+            db.SaveChanges();
+            if (form.Doktor)
+            {
+                db.Doktorlar.Add(new DoktorKaydi
+                {
+                    PersonelID = personel.PersonelID, DiplomaNo = diploma,
+                    Unvan = form.Unvan!.Trim(), UzmanlikAlani = uzmanlik,
+                });
+                db.SaveChanges();
+            }
+            islem.Commit();
+        }
+        catch (DbUpdateException ex)
+        {
+            ModelState.AddModelError("", "Veritabanı kaydı reddetti: " + (ex.InnerException?.Message ?? ex.Message));
+            ListeleriDoldur();
+            return View(form);
+        }
+
+        TempData["Mesaj"] = $"{personel.Ad} {personel.Soyad} eklendi. Sisteme giriş yapacaksa Kullanıcılar ve Yetkiler sayfasından hesap açın.";
+        return RedirectToAction("Index", form.Doktor ? "Doktorlar" : "Personel");
+    }
+
+    private IActionResult DoktorYetkisiYok() =>
+        RedirectToAction("YetkiYok", "Account", new { tablo = Tablolar.Doktor, islem = nameof(Islem.Ekleme) });
+
+    private void ListeleriDoldur()
+    {
+        ViewBag.Bolumler = db.Bolumler.AsNoTracking().Where(b => b.AktifMi).OrderBy(b => b.BolumAdi).ToList();
+        // Görev kutusunda öneri olarak, doktor olmayan personelin mevcut görevleri
+        ViewBag.Gorevler = db.Personeller.Where(p => !db.Doktorlar.Any(d => d.PersonelID == p.PersonelID))
+            .Select(p => p.Gorev).Distinct().OrderBy(g => g).ToList();
+    }
+
     public IActionResult Index(string? ara, int? bolumId)
     {
         var sorgu = db.Personeller.AsNoTracking();

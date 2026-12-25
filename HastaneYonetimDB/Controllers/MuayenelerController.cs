@@ -8,9 +8,16 @@ namespace HastaneYonetimDB.Controllers;
 
 // Muayene akışı: Randevu → Muayene başlat → şikayet/bulgu, tanı, reçete, tahlil → Tamamla
 [Yetki(Tablolar.Muayene)]
-public class MuayenelerController(HastaneDbContext db) : Controller
+public class MuayenelerController(HastaneDbContext db, HastaneVeri veri, YetkiServisi yetki) : Controller
 {
     public static readonly string[] TaniTurleri = { "Ön tanı", "Kesin tanı", "Ek tanı" };
+
+    // Sekreter yalnız bölümünün muayenelerini açar ve değiştirir
+    private IActionResult MuayeneSizinDegil()
+    {
+        TempData["Hata"] = "Bu muayene bölümünüze ait değil.";
+        return RedirectToAction(nameof(Index));
+    }
 
     public IActionResult Index(string? durum)
     {
@@ -26,6 +33,7 @@ public class MuayenelerController(HastaneDbContext db) : Controller
     {
         var randevu = db.Randevular.Find(randevuId);
         if (randevu == null) return NotFound();
+        if (yetki.Sekreter && !yetki.DoktoraErisir(randevu.DoktorID)) return MuayeneSizinDegil();
         var mevcut = db.Muayeneler.FirstOrDefault(m => m.RandevuID == randevuId);
         if (mevcut != null) return RedirectToAction(nameof(Detay), new { id = mevcut.MuayeneID });
         if (randevu.Durum != "Planlandi")
@@ -54,6 +62,7 @@ public class MuayenelerController(HastaneDbContext db) : Controller
     {
         var m = db.Muayeneler.AsNoTracking().FirstOrDefault(x => x.MuayeneID == id);
         if (m == null) return NotFound();
+        if (!veri.MuayeneyeErisir(id)) return MuayeneSizinDegil();
         ViewBag.Tanilar = (from mt in db.MuayeneTanilari.AsNoTracking()
                            join t in db.Tanilar on mt.TaniID equals t.TaniID
                            where mt.MuayeneID == id
@@ -72,6 +81,7 @@ public class MuayenelerController(HastaneDbContext db) : Controller
     {
         var m = db.Muayeneler.Find(id);
         if (m == null) return NotFound();
+        if (!veri.MuayeneyeErisir(id)) return MuayeneSizinDegil();
         m.Sikayet = string.IsNullOrWhiteSpace(sikayet) ? null : sikayet.Trim();
         m.Bulgular = string.IsNullOrWhiteSpace(bulgular) ? null : bulgular.Trim();
         db.SaveChanges();
@@ -85,6 +95,7 @@ public class MuayenelerController(HastaneDbContext db) : Controller
     [Yetki(Tablolar.Muayene, Islem.Guncelleme)]
     public IActionResult TaniEkle(int id, int taniId, string taniTuru)
     {
+        if (!veri.MuayeneyeErisir(id)) return MuayeneSizinDegil();
         if (!TaniTurleri.Contains(taniTuru)) taniTuru = TaniTurleri[0];
         if (!db.Tanilar.Any(t => t.TaniID == taniId)) TempData["Hata"] = "Tanı seçin.";
         else if (db.MuayeneTanilari.Any(x => x.MuayeneID == id && x.TaniID == taniId)) TempData["Hata"] = "Bu tanı zaten ekli.";
@@ -101,6 +112,7 @@ public class MuayenelerController(HastaneDbContext db) : Controller
     [Yetki(Tablolar.Muayene, Islem.Guncelleme)]
     public IActionResult TaniSil(int id, int taniId)
     {
+        if (!veri.MuayeneyeErisir(id)) return MuayeneSizinDegil();
         var x = db.MuayeneTanilari.Find(id, taniId);
         if (x != null) { db.MuayeneTanilari.Remove(x); db.SaveChanges(); }
         return RedirectToAction(nameof(Detay), new { id });
@@ -114,6 +126,7 @@ public class MuayenelerController(HastaneDbContext db) : Controller
     {
         var m = db.Muayeneler.Find(id);
         if (m == null) return NotFound();
+        if (!veri.MuayeneyeErisir(id)) return MuayeneSizinDegil();
         if (durum == "Tamamlandi" && !db.MuayeneTanilari.Any(x => x.MuayeneID == id))
         {
             TempData["Hata"] = "Muayeneyi tamamlamak için en az bir tanı ekleyin.";
