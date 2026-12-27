@@ -1,5 +1,5 @@
 ﻿@{
-    ViewData["Title"] = "Dashboard";
+    ViewData["Title"] = "ANA SAYFA";
     // Sayılar veritabanından (HastaneVeri) okunuyor.
     var bugun = DateOnly.FromDateTime(DateTime.Today);
     var bugunku = Veri.Randevular.Where(r => r.RandevuTarihi == bugun && Yetki.DoktoraErisir(r.DoktorID)).OrderBy(r => r.RandevuSaati).ToList();
